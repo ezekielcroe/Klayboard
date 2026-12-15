@@ -194,7 +194,7 @@ final class KeyCustomizationViewController: UIViewController {
         primaryField.addTarget(self, action: #selector(primaryFieldLeft), for: .editingDidEnd)
 
         primaryErrorLabel.font = .systemFont(ofSize: 13, weight: .regular)
-        primaryErrorLabel.textColor = .systemRed
+        primaryErrorLabel.textColor = .destructiveText
         primaryErrorLabel.numberOfLines = 0
         primaryErrorLabel.translatesAutoresizingMaskIntoConstraints = false
         detailPanel.addSubview(primaryErrorLabel)
@@ -224,7 +224,7 @@ final class KeyCustomizationViewController: UIViewController {
 
         clearButton.setTitle("Reset to Default", for: .normal)
         clearButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .regular)
-        clearButton.setTitleColor(.systemRed, for: .normal)
+        clearButton.setTitleColor(.destructiveText, for: .normal)
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         clearButton.addTarget(self, action: #selector(clearOverride), for: .touchUpInside)
         detailPanel.addSubview(clearButton)

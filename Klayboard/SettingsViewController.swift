@@ -329,8 +329,8 @@ final class SettingsViewController: UITableViewController {
             cell.accessoryType = .none
             if count > 0 {
                 cell.textLabel?.text = "Clear Clipboard History (\(count))"
-                cell.textLabel?.textColor = .systemRed
-                cell.imageView?.tintColor = .systemRed
+                cell.textLabel?.textColor = .destructiveText
+                cell.imageView?.tintColor = .destructiveText
                 cell.selectionStyle = .default
             } else {
                 // Also what the row turns into after a clear, so the user

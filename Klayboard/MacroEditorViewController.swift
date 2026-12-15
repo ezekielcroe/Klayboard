@@ -119,7 +119,7 @@ final class MacroEditorViewController: UIViewController {
         helperLabel.numberOfLines = 0
 
         error.font = .systemFont(ofSize: 13)
-        error.textColor = .systemRed
+        error.textColor = .destructiveText
         error.numberOfLines = 0
         error.isHidden = true
 

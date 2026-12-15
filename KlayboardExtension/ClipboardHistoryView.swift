@@ -77,7 +77,7 @@ final class ClipboardHistoryView: UIView {
 
         clearButton.setTitle("Clear", for: .normal)
         clearButton.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        clearButton.setTitleColor(.systemRed, for: .normal)
+        clearButton.setTitleColor(.destructiveText, for: .normal)
         clearButton.addTarget(self, action: #selector(didTapClear), for: .touchUpInside)
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         clearButton.isHidden = items.isEmpty
@@ -176,7 +176,7 @@ final class ClipboardHistoryView: UIView {
 
         var deleteConfig = UIButton.Configuration.filled()
         deleteConfig.title = "Delete History"
-        deleteConfig.baseBackgroundColor = .systemRed
+        deleteConfig.baseBackgroundColor = .destructiveText
         let delete = UIButton(configuration: deleteConfig)
         delete.addTarget(self, action: #selector(confirmClear), for: .touchUpInside)
 
