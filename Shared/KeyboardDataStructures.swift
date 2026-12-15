@@ -12,6 +12,10 @@ import CoreGraphics
 enum AppConstants {
     static let appGroupID      = "group.com.GeekyZeke.Klayboard"
     static let userConfigKey   = "userConfiguration"
+    /// The saved settings as they were before a load had to skip or
+    /// default part of them. Kept so the data isn't lost when the app next
+    /// saves; written once and never overwritten.
+    static let unreadableConfigBackupKey = "userConfiguration.unreadableBackup"
     static let clipboardHistoryKey = "clipboardHistory"
 }
 
@@ -467,15 +471,81 @@ extension UserConfiguration {
         }
     }
 
+    /// Loads forgivingly: a setting that can't be read falls back to its
+    /// default and an unreadable macro or override is skipped, so one bad
+    /// value can't reset everything. Whenever anything was skipped or the
+    /// data couldn't be read at all, the original is backed up first.
     static func load() -> UserConfiguration {
         guard
             let defaults = UserDefaults(suiteName: AppConstants.appGroupID),
-            let data = defaults.data(forKey: AppConstants.userConfigKey),
-            let config = try? JSONDecoder().decode(UserConfiguration.self, from: data)
+            let data = defaults.data(forKey: AppConstants.userConfigKey)
         else {
             return .default
         }
-        return config
+        let report = DecodeReport()
+        let decoder = JSONDecoder()
+        decoder.userInfo[DecodeReport.key] = report
+        let config = try? decoder.decode(UserConfiguration.self, from: data)
+        if config == nil || report.lostSomething,
+           defaults.data(forKey: AppConstants.unreadableConfigBackupKey) == nil {
+            defaults.set(data, forKey: AppConstants.unreadableConfigBackupKey)
+        }
+        return config ?? .default
+    }
+}
+
+/// Collects whether a forgiving decode had to drop anything.
+final class DecodeReport {
+    static let key = CodingUserInfoKey(rawValue: "klayboard.decodeReport")!
+    var lostSomething = false
+}
+
+extension UserConfiguration {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let report = decoder.userInfo[DecodeReport.key] as? DecodeReport
+        let base = UserConfiguration.default
+
+        /// A present key that can't be read is a loss; a missing key
+        /// (a setting added by a later version) is not.
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            guard c.contains(key) else { return fallback }
+            if let v = try? c.decode(T.self, forKey: key) { return v }
+            report?.lostSomething = true
+            return fallback
+        }
+        func items<T: Decodable>(_ key: CodingKeys) -> [T] {
+            guard c.contains(key) else { return [] }
+            guard let wrapped = try? c.decode([Lossy<T>].self, forKey: key) else {
+                report?.lostSomething = true
+                return []
+            }
+            if wrapped.contains(where: { $0.value == nil }) { report?.lostSomething = true }
+            return wrapped.compactMap(\.value)
+        }
+
+        self.init(
+            activeLayoutID: value(.activeLayoutID, base.activeLayoutID),
+            altScheme: value(.altScheme, base.altScheme),
+            rowMode: value(.rowMode, base.rowMode),
+            macros: items(.macros),
+            overrides: items(.overrides),
+            height: value(.height, base.height),
+            hapticFeedbackEnabled: value(.hapticFeedbackEnabled, base.hapticFeedbackEnabled),
+            soundFeedbackEnabled: value(.soundFeedbackEnabled, base.soundFeedbackEnabled),
+            showKeyPopups: value(.showKeyPopups, base.showKeyPopups),
+            longPressDuration: value(.longPressDuration, base.longPressDuration),
+            wideScreenSplit: value(.wideScreenSplit, base.wideScreenSplit),
+            splitGapFraction: value(.splitGapFraction, base.splitGapFraction)
+        )
+    }
+}
+
+/// One array element that decodes to nil instead of failing the array.
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws {
+        value = try? T(from: decoder)
     }
 }
 

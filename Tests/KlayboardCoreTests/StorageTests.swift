@@ -60,10 +60,67 @@ struct ConfigurationTests {
         defaults.removeObject(forKey: AppConstants.userConfigKey)
     }
 
+    /// Encodes a configuration with two macros and two overrides, lets
+    /// `edit` damage the JSON, saves it and loads it back.
+    private func loadAfterDamaging(_ edit: (inout [String: Any]) -> Void) throws -> UserConfiguration {
+        defaults.removeObject(forKey: AppConstants.unreadableConfigBackupKey)
+        var config = UserConfiguration.default
+        config.activeLayoutID = .coding
+        config.macros = [MacroDefinition(trigger: "@@", expansion: "a@b.c"),
+                         MacroDefinition(trigger: ";sig", expansion: "Thanks")]
+        config.overrides = [UserOverride(targetKeyID: "q", newAction: .character("q")),
+                            UserOverride(targetKeyID: "w", newAction: .character("w"))]
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as! [String: Any]
+        edit(&json)
+        defaults.set(try JSONSerialization.data(withJSONObject: json), forKey: AppConstants.userConfigKey)
+        return UserConfiguration.load()
+    }
+
+    /// One bad setting falls back to its default; the rest survive.
+    @Test func badSettingKeepsTheRest() throws {
+        let loaded = try loadAfterDamaging { $0["hapticFeedbackEnabled"] = "yes please" }
+        #expect(loaded.hapticFeedbackEnabled == UserConfiguration.default.hapticFeedbackEnabled)
+        #expect(loaded.activeLayoutID == .coding)
+        #expect(loaded.macros.map(\.trigger) == ["@@", ";sig"])
+        #expect(loaded.overrides.count == 2)
+        defaults.removeObject(forKey: AppConstants.userConfigKey)
+    }
+
+    /// A missing setting (e.g. added by a later version) uses its default.
+    @Test func missingSettingKeepsTheRest() throws {
+        let loaded = try loadAfterDamaging { $0.removeValue(forKey: "rowMode") }
+        #expect(loaded.rowMode == UserConfiguration.default.rowMode)
+        #expect(loaded.macros.count == 2)
+        #expect(defaults.data(forKey: AppConstants.unreadableConfigBackupKey) == nil)
+        defaults.removeObject(forKey: AppConstants.userConfigKey)
+    }
+
+    /// An unreadable macro or override is skipped, not everything with it,
+    /// and the original data is kept aside before anything saves over it.
+    @Test func unreadableItemsAreSkippedAndBackedUp() throws {
+        let loaded = try loadAfterDamaging { json in
+            var macros = json["macros"] as! [[String: Any]]
+            macros[0]["trigger"] = 42
+            json["macros"] = macros
+            var overrides = json["overrides"] as! [[String: Any]]
+            overrides[1]["newAction"] = ["noSuchAction": [String: Any]()]
+            json["overrides"] = overrides
+        }
+        #expect(loaded.macros.map(\.trigger) == [";sig"])
+        #expect(loaded.overrides.map(\.targetKeyID) == ["q"])
+        #expect(defaults.data(forKey: AppConstants.unreadableConfigBackupKey) != nil)
+        defaults.removeObject(forKey: AppConstants.userConfigKey)
+        defaults.removeObject(forKey: AppConstants.unreadableConfigBackupKey)
+    }
+
     @Test func unreadableConfigurationFallsBackToDefault() {
+        defaults.removeObject(forKey: AppConstants.unreadableConfigBackupKey)
         defaults.set(Data("not json".utf8), forKey: AppConstants.userConfigKey)
         #expect(UserConfiguration.load().activeLayoutID == UserConfiguration.default.activeLayoutID)
+        // The unreadable data is kept, so a later save can't destroy it.
+        #expect(defaults.data(forKey: AppConstants.unreadableConfigBackupKey) == Data("not json".utf8))
         defaults.removeObject(forKey: AppConstants.userConfigKey)
+        defaults.removeObject(forKey: AppConstants.unreadableConfigBackupKey)
     }
 
     @Test func splitGapIsClamped() {
