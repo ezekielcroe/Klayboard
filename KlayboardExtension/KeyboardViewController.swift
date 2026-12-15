@@ -656,7 +656,7 @@ final class KeyboardViewController: UIInputViewController {
         guard clipboardHistoryView == nil else { return }
 
         clipboardHistory.pollClipboard()
-        let cv = ClipboardHistoryView(items: clipboardHistory.recentItems)
+        let cv = ClipboardHistoryView(items: clipboardHistory.recentItems, hasFullAccess: hasFullAccess)
         cv.delegate = self
         cv.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cv)
@@ -700,8 +700,10 @@ final class KeyboardViewController: UIInputViewController {
 
         let label = UILabel()
         label.text = message
-        label.font = UIFont.systemFont(ofSize: 12, weight: .medium)
-        label.textColor = warning ? .white : .label
+        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        // Black on orange keeps warning text readable (white on orange is
+        // well under 4.5:1).
+        label.textColor = warning ? .black : .label
         label.backgroundColor = warning
             ? UIColor.systemOrange.withAlphaComponent(0.92)
             : UIColor.secondarySystemBackground.withAlphaComponent(0.95)
@@ -724,15 +726,16 @@ final class KeyboardViewController: UIInputViewController {
 
         toastLabel = label
 
-        // Fade in
+        // Fade in, and read it out for VoiceOver.
         label.alpha = 0
-        UIView.animate(withDuration: 0.15) { label.alpha = 1 }
+        UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) { label.alpha = 1 }
+        UIAccessibility.post(notification: .announcement, argument: message)
 
         // Auto-dismiss
         let duration: TimeInterval = warning ? 3.0 : 1.2
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard self?.toastLabel === label else { return }
-            UIView.animate(withDuration: 0.25, animations: { label.alpha = 0 }) { _ in
+            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseIn, animations: { label.alpha = 0 }) { _ in
                 label.removeFromSuperview()
                 if self?.toastLabel === label { self?.toastLabel = nil }
             }

@@ -23,13 +23,18 @@ final class ClipboardHistoryView: UIView {
     private let emptyLabel = UILabel()
     private let clearButton = UIButton(type: .system)
     private let cellID = "ClipboardCell"
+    private var confirmView: UIView?
+    /// Without Full Access the keyboard can't read or save the clipboard,
+    /// so the empty state explains that instead.
+    private let hasFullAccess: Bool
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MARK: - Init
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    init(items: [String]) {
+    init(items: [String], hasFullAccess: Bool) {
         self.items = items
+        self.hasFullAccess = hasFullAccess
         super.init(frame: .zero)
         setupUI()
     }
@@ -41,7 +46,8 @@ final class ClipboardHistoryView: UIView {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     private func setupUI() {
-        backgroundColor = UIColor.systemBackground.withAlphaComponent(0.97)
+        // Opaque: the keys must not show through the list.
+        backgroundColor = UIColor.systemBackground
         layer.cornerRadius = 10
         layer.masksToBounds = true
 
@@ -64,6 +70,7 @@ final class ClipboardHistoryView: UIView {
             for: .normal
         )
         closeButton.tintColor = .secondaryLabel
+        closeButton.accessibilityLabel = "Close clipboard history"
         closeButton.addTarget(self, action: #selector(didTapClose), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         headerView.addSubview(closeButton)
@@ -88,7 +95,9 @@ final class ClipboardHistoryView: UIView {
         addSubview(tableView)
 
         // ── Empty state ───────────────────────
-        emptyLabel.text = "No clipboard history yet.\nCopy some text and it will appear here."
+        emptyLabel.text = hasFullAccess
+            ? "No clipboard history yet.\nCopy some text and it will appear here."
+            : "Clipboard history needs Full Access.\nTurn it on in Settings → General → Keyboard → Keyboards → Klayboard."
         emptyLabel.font = UIFont.systemFont(ofSize: 14, weight: .regular)
         emptyLabel.textColor = .secondaryLabel
         emptyLabel.textAlignment = .center
@@ -102,18 +111,20 @@ final class ClipboardHistoryView: UIView {
             headerView.topAnchor.constraint(equalTo: topAnchor),
             headerView.leadingAnchor.constraint(equalTo: leadingAnchor),
             headerView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            headerView.heightAnchor.constraint(equalToConstant: 40),
+            headerView.heightAnchor.constraint(equalToConstant: 44),
 
             titleLabel.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
             titleLabel.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 14),
 
             clearButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-            clearButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -10),
+            clearButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -4),
+            clearButton.heightAnchor.constraint(equalToConstant: 44),
+            clearButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
 
             closeButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -10),
-            closeButton.widthAnchor.constraint(equalToConstant: 30),
-            closeButton.heightAnchor.constraint(equalToConstant: 30),
+            closeButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -2),
+            closeButton.widthAnchor.constraint(equalToConstant: 44),
+            closeButton.heightAnchor.constraint(equalToConstant: 44),
 
             tableView.topAnchor.constraint(equalTo: headerView.bottomAnchor),
             tableView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -135,8 +146,82 @@ final class ClipboardHistoryView: UIView {
         delegate?.clipboardHistoryDidDismiss()
     }
 
+    /// Clearing deletes every saved item, so it asks first, inside the
+    /// panel (a keyboard can't present an alert). Cancel is the default.
     @objc private func didTapClear() {
+        guard confirmView == nil, !items.isEmpty else { return }
+        let n = items.count
+
+        let panel = UIView()
+        panel.backgroundColor = .systemBackground
+        panel.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = UILabel()
+        title.text = "Delete all \(n) clipboard item\(n == 1 ? "" : "s")?"
+        title.font = .systemFont(ofSize: 16, weight: .semibold)
+        title.textAlignment = .center
+        title.numberOfLines = 0
+
+        let body = UILabel()
+        body.text = "Klayboard's saved history is erased. Your current clipboard stays. This can't be undone."
+        body.font = .systemFont(ofSize: 14)
+        body.textColor = .secondaryLabel
+        body.textAlignment = .center
+        body.numberOfLines = 0
+
+        var cancelConfig = UIButton.Configuration.gray()
+        cancelConfig.title = "Cancel"
+        let cancel = UIButton(configuration: cancelConfig)
+        cancel.addTarget(self, action: #selector(cancelClear), for: .touchUpInside)
+
+        var deleteConfig = UIButton.Configuration.filled()
+        deleteConfig.title = "Delete History"
+        deleteConfig.baseBackgroundColor = .systemRed
+        let delete = UIButton(configuration: deleteConfig)
+        delete.addTarget(self, action: #selector(confirmClear), for: .touchUpInside)
+
+        let buttons = UIStackView(arrangedSubviews: [cancel, delete])
+        buttons.spacing = 12
+        buttons.distribution = .fillEqually
+        [cancel, delete].forEach { $0.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true }
+
+        let stack = UIStackView(arrangedSubviews: [title, body, buttons])
+        stack.axis = .vertical
+        stack.spacing = 8
+        stack.setCustomSpacing(16, after: body)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(stack)
+        addSubview(panel)
+
+        NSLayoutConstraint.activate([
+            panel.topAnchor.constraint(equalTo: headerView.bottomAnchor),
+            panel.leadingAnchor.constraint(equalTo: leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            panel.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.centerYAnchor.constraint(equalTo: panel.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -24),
+        ])
+        confirmView = panel
+        clearButton.isEnabled = false
+        UIAccessibility.post(notification: .screenChanged, argument: cancel)
+    }
+
+    @objc private func cancelClear() {
+        dismissConfirm()
+        UIAccessibility.post(notification: .screenChanged, argument: clearButton)
+    }
+
+    @objc private func confirmClear() {
+        dismissConfirm()
         delegate?.clipboardHistoryDidClear()
+        UIAccessibility.post(notification: .announcement, argument: "Clipboard history deleted")
+    }
+
+    private func dismissConfirm() {
+        confirmView?.removeFromSuperview()
+        confirmView = nil
+        clearButton.isEnabled = true
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

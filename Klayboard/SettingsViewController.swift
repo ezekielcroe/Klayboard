@@ -62,8 +62,8 @@ final class SettingsViewController: UITableViewController {
         
         let titleLabel = UILabel()
         titleLabel.text = "KLAYBOARD"
-        titleLabel.font = .systemFont(ofSize: 34, weight: .black)
-        titleLabel.textColor = UIColor(red: 0.72, green: 0.52, blue: 0.32, alpha: 1.0) // Warm terracotta
+        titleLabel.font = .systemFont(ofSize: 34, weight: .semibold)
+        titleLabel.textColor = .tintColor // AccentColor, terracotta
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         
         let subtitleLabel = UILabel()
@@ -164,8 +164,8 @@ final class SettingsViewController: UITableViewController {
             let cell = plainCell(for: indexPath)
             cell.textLabel?.text = "Open Keyboard Settings"
             cell.textLabel?.textColor = .label
-            cell.imageView?.image = UIImage(systemName: "gearshape.fill")
-            cell.imageView?.tintColor = .systemGray
+            cell.imageView?.image = Self.rowIcon("gearshape.fill")
+            cell.imageView?.tintColor = .secondaryLabel
             cell.accessoryType = .disclosureIndicator
             return cell
 
@@ -181,12 +181,12 @@ final class SettingsViewController: UITableViewController {
             
             // Layout Icons
             switch id {
-            case .standard: cell.imageView?.image = UIImage(systemName: "keyboard")
-            case .coding:   cell.imageView?.image = UIImage(systemName: "chevron.left.forwardslash.chevron.right")
-            case .markdown: cell.imageView?.image = UIImage(systemName: "textformat")
+            case .standard: cell.imageView?.image = Self.rowIcon("keyboard")
+            case .coding:   cell.imageView?.image = Self.rowIcon("chevron.left.forwardslash.chevron.right")
+            case .markdown: cell.imageView?.image = Self.rowIcon("textformat")
             default: break
             }
-            cell.imageView?.tintColor = .systemBlue
+            cell.imageView?.tintColor = .secondaryLabel
             return cell
 
         case .wideScreen:
@@ -194,8 +194,8 @@ final class SettingsViewController: UITableViewController {
                 let cell = plainCell(for: indexPath)
                 cell.textLabel?.text = "Split Keyboard"
                 cell.selectionStyle = .none
-                cell.imageView?.image = UIImage(systemName: "rectangle.split.2x1")
-                cell.imageView?.tintColor = .systemTeal
+                cell.imageView?.image = Self.rowIcon("rectangle.split.2x1")
+                cell.imageView?.tintColor = .secondaryLabel
                 let sw = UISwitch()
                 sw.isOn = config.splitsOnWideScreens
                 sw.tag = 3
@@ -226,8 +226,8 @@ final class SettingsViewController: UITableViewController {
             cell.textLabel?.textColor = .label
             cell.accessoryType = (config.rowMode == mode) ? .checkmark : .none
             
-            cell.imageView?.image = UIImage(systemName: mode == .fiveRows ? "rectangle.grid.1x2.fill" : "rectangle.grid.2x2.fill")
-            cell.imageView?.tintColor = .systemTeal
+            cell.imageView?.image = Self.rowIcon(mode == .fiveRows ? "rectangle.grid.1x2.fill" : "rectangle.grid.2x2.fill")
+            cell.imageView?.tintColor = .secondaryLabel
             return cell
 
         case .height:
@@ -255,8 +255,8 @@ final class SettingsViewController: UITableViewController {
             switch indexPath.row {
             case 0:
                 cell.textLabel?.text = "Haptic Feedback"
-                cell.imageView?.image = UIImage(systemName: "hand.tap.fill")
-                cell.imageView?.tintColor = .systemPink
+                cell.imageView?.image = Self.rowIcon("hand.tap.fill")
+                cell.imageView?.tintColor = .secondaryLabel
                 let sw = UISwitch()
                 sw.isOn = config.hapticFeedbackEnabled
                 sw.tag = 0
@@ -264,8 +264,8 @@ final class SettingsViewController: UITableViewController {
                 cell.accessoryView = sw
             case 1:
                 cell.textLabel?.text = "Sound Feedback"
-                cell.imageView?.image = UIImage(systemName: "speaker.wave.2.fill")
-                cell.imageView?.tintColor = .systemIndigo
+                cell.imageView?.image = Self.rowIcon("speaker.wave.2.fill")
+                cell.imageView?.tintColor = .secondaryLabel
                 let sw = UISwitch()
                 sw.isOn = config.soundFeedbackEnabled
                 sw.tag = 1
@@ -273,8 +273,8 @@ final class SettingsViewController: UITableViewController {
                 cell.accessoryView = sw
             case 2:
                 cell.textLabel?.text = "Key Popups"
-                cell.imageView?.image = UIImage(systemName: "character.textbox")
-                cell.imageView?.tintColor = .systemOrange
+                cell.imageView?.image = Self.rowIcon("character.textbox")
+                cell.imageView?.tintColor = .secondaryLabel
                 let sw = UISwitch()
                 sw.isOn = config.showKeyPopups
                 sw.tag = 2
@@ -310,15 +310,15 @@ final class SettingsViewController: UITableViewController {
                 
                 cell.textLabel?.attributedText = attrStr
                 cell.textLabel?.textColor = macro.isEnabled ? .label : .secondaryLabel
-                cell.imageView?.image = UIImage(systemName: "bolt.fill")
-                cell.imageView?.tintColor = .systemYellow
+                cell.imageView?.image = Self.rowIcon("bolt.fill")
+                cell.imageView?.tintColor = .secondaryLabel
                 cell.accessoryType = .disclosureIndicator
             } else {
                 cell.textLabel?.attributedText = nil
                 cell.textLabel?.text = "Add Macro"
-                cell.textLabel?.textColor = .systemBlue
-                cell.imageView?.image = UIImage(systemName: "plus.circle.fill")
-                cell.imageView?.tintColor = .systemBlue
+                cell.textLabel?.textColor = view.tintColor
+                cell.imageView?.image = Self.rowIcon("plus.circle.fill")
+                cell.imageView?.tintColor = view.tintColor
                 cell.accessoryType = .none
             }
             return cell
@@ -340,7 +340,7 @@ final class SettingsViewController: UITableViewController {
                 cell.imageView?.tintColor = .secondaryLabel
                 cell.selectionStyle = .none
             }
-            cell.imageView?.image = UIImage(systemName: "trash.fill")
+            cell.imageView?.image = Self.rowIcon("trash.fill")
             return cell
         }
     }
@@ -395,9 +395,8 @@ final class SettingsViewController: UITableViewController {
 
         // ── Selection indicator (leading image) ──
         let iconName = isSelected ? "checkmark.circle.fill" : "circle"
-        let iconConfig = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
-        cell.imageView?.image = UIImage(systemName: iconName, withConfiguration: iconConfig)
-        cell.imageView?.tintColor = isSelected ? .systemBlue : .systemGray3
+        cell.imageView?.image = Self.rowIcon(iconName, pointSize: 22)
+        cell.imageView?.tintColor = isSelected ? view.tintColor : .systemGray3
 
         // ── Detail button (trailing ⓘ) ───────
         // Tapping this fires accessoryButtonTappedForRowWith → pushes to per-key customizer
@@ -530,11 +529,24 @@ final class SettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete {
-            config.macros.remove(at: indexPath.row)
-            saveConfig()
-            tableView.deleteRows(at: [indexPath], with: .automatic)
-        }
+        guard editingStyle == .delete, indexPath.row < config.macros.count else { return }
+        let macro = config.macros[indexPath.row]
+        let alert = UIAlertController(
+            title: "Delete macro \u{201C}\(macro.trigger)\u{201D}?",
+            message: "Typing \(macro.trigger) will no longer insert its expansion. This can't be undone.",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+            tableView.setEditing(false, animated: true)
+        })
+        alert.addAction(UIAlertAction(title: "Delete Macro", style: .destructive) { [weak self] _ in
+            guard let self = self,
+                  let row = self.config.macros.firstIndex(where: { $0.id == macro.id }) else { return }
+            self.config.macros.remove(at: row)
+            self.saveConfig()
+            tableView.deleteRows(at: [IndexPath(row: row, section: indexPath.section)], with: .automatic)
+        })
+        present(alert, animated: true)
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -560,37 +572,38 @@ final class SettingsViewController: UITableViewController {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     private func showAddMacro() {
-        let alert = UIAlertController(title: "New Macro", message: "Enter a trigger and its expansion.", preferredStyle: .alert)
-        alert.addTextField { $0.placeholder = "Trigger (e.g., @@)" }
-        alert.addTextField { $0.placeholder = "Expansion (e.g., user@example.com)" }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Add", style: .default) { [weak self] _ in
-            guard let self = self,
-                  let trigger = alert.textFields?[0].text, !trigger.isEmpty,
-                  let expansion = alert.textFields?[1].text, !expansion.isEmpty else { return }
-            let macro = MacroDefinition(trigger: trigger, expansion: expansion)
+        let sheet = MacroEditorViewController.sheet(macro: nil, existing: config.macros) { [weak self] macro in
+            guard let self = self else { return }
             self.config.macros.append(macro)
             self.saveConfig()
             self.tableView.reloadSections(IndexSet(integer: Section.macros.rawValue), with: .automatic)
-        })
-        present(alert, animated: true)
+        }
+        present(sheet, animated: true)
     }
 
     private func showEditMacro(at index: Int) {
-        let macro = config.macros[index]
-        let alert = UIAlertController(title: "Edit Macro", message: nil, preferredStyle: .alert)
-        alert.addTextField { $0.text = macro.trigger; $0.placeholder = "Trigger" }
-        alert.addTextField { $0.text = macro.expansion; $0.placeholder = "Expansion" }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self] _ in
+        let original = config.macros[index]
+        let sheet = MacroEditorViewController.sheet(macro: original, existing: config.macros) { [weak self] macro in
             guard let self = self,
-                  let trigger = alert.textFields?[0].text, !trigger.isEmpty,
-                  let expansion = alert.textFields?[1].text, !expansion.isEmpty else { return }
-            self.config.macros[index] = MacroDefinition(trigger: trigger, expansion: expansion)
+                  let i = self.config.macros.firstIndex(where: { $0.id == original.id }) else { return }
+            self.config.macros[i] = macro
             self.saveConfig()
             self.tableView.reloadSections(IndexSet(integer: Section.macros.rawValue), with: .automatic)
-        })
-        present(alert, animated: true)
+        }
+        present(sheet, animated: true)
+    }
+
+    /// Row icons drawn centred in one fixed box, so every row's label
+    /// starts at the same x whatever the symbol's own width.
+    private static func rowIcon(_ name: String, pointSize: CGFloat = 17) -> UIImage? {
+        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
+        guard let symbol = UIImage(systemName: name, withConfiguration: config) else { return nil }
+        let box = CGSize(width: 30, height: 30)
+        let image = UIGraphicsImageRenderer(size: box).image { _ in
+            symbol.draw(at: CGPoint(x: (box.width - symbol.size.width) / 2,
+                                    y: (box.height - symbol.size.height) / 2))
+        }
+        return image.withRenderingMode(.alwaysTemplate)
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

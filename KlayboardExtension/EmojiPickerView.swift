@@ -28,6 +28,19 @@ final class EmojiPickerView: UIView {
     private static let maxRecents = 24
 
     // ── Data ─────────────────────────────────
+    /// VoiceOver names for the category tabs, keyed by their SF Symbol.
+    private static let categoryNames: [String: String] = [
+        "clock": "Recent",
+        "face.smiling": "Smileys",
+        "hand.wave": "People and gestures",
+        "pawprint": "Animals and nature",
+        "fork.knife": "Food and drink",
+        "soccerball": "Activities",
+        "car": "Travel and places",
+        "lightbulb": "Objects",
+        "heart": "Symbols",
+    ]
+
     private struct Category {
         let symbol: String      // SF Symbol for the tab
         let emoji: [String]
@@ -163,7 +176,8 @@ final class EmojiPickerView: UIView {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     private func setupUI() {
-        backgroundColor = UIColor.systemBackground.withAlphaComponent(0.97)
+        // Opaque: the keys must not show through the grid.
+        backgroundColor = UIColor.systemBackground
         layer.cornerRadius = 10
         layer.masksToBounds = true
 
@@ -185,6 +199,7 @@ final class EmojiPickerView: UIView {
                 for: .normal
             )
             btn.tag = i
+            btn.accessibilityLabel = Self.categoryNames[cat.symbol] ?? cat.symbol
             btn.addTarget(self, action: #selector(didTapTab(_:)), for: .touchUpInside)
             tabStack.addArrangedSubview(btn)
         }
@@ -196,6 +211,7 @@ final class EmojiPickerView: UIView {
             for: .normal
         )
         backspaceButton.tintColor = .label
+        backspaceButton.accessibilityLabel = "Delete"
         backspaceButton.addTarget(self, action: #selector(didTapBackspace), for: .touchUpInside)
         backspaceButton.translatesAutoresizingMaskIntoConstraints = false
         headerView.addSubview(backspaceButton)
@@ -207,6 +223,7 @@ final class EmojiPickerView: UIView {
             for: .normal
         )
         closeButton.tintColor = .secondaryLabel
+        closeButton.accessibilityLabel = "Close emoji"
         closeButton.addTarget(self, action: #selector(didTapClose), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         headerView.addSubview(closeButton)
@@ -230,7 +247,7 @@ final class EmojiPickerView: UIView {
             headerView.topAnchor.constraint(equalTo: topAnchor),
             headerView.leadingAnchor.constraint(equalTo: leadingAnchor),
             headerView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            headerView.heightAnchor.constraint(equalToConstant: 40),
+            headerView.heightAnchor.constraint(equalToConstant: 44),
 
             tabStack.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 6),
             tabStack.topAnchor.constraint(equalTo: headerView.topAnchor),
@@ -238,13 +255,14 @@ final class EmojiPickerView: UIView {
             tabStack.trailingAnchor.constraint(equalTo: backspaceButton.leadingAnchor, constant: -6),
 
             backspaceButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-            backspaceButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -10),
-            backspaceButton.widthAnchor.constraint(equalToConstant: 34),
+            backspaceButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor),
+            backspaceButton.widthAnchor.constraint(equalToConstant: 44),
+            backspaceButton.heightAnchor.constraint(equalToConstant: 44),
 
             closeButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
-            closeButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -10),
-            closeButton.widthAnchor.constraint(equalToConstant: 30),
-            closeButton.heightAnchor.constraint(equalToConstant: 30),
+            closeButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -2),
+            closeButton.widthAnchor.constraint(equalToConstant: 44),
+            closeButton.heightAnchor.constraint(equalToConstant: 44),
 
             collectionView.topAnchor.constraint(equalTo: headerView.bottomAnchor),
             collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -257,7 +275,9 @@ final class EmojiPickerView: UIView {
 
     private func updateTabTints() {
         for case let btn as UIButton in tabStack.arrangedSubviews {
-            btn.tintColor = (btn.tag == activeCategoryIndex) ? .systemBlue : .secondaryLabel
+            let isActive = btn.tag == activeCategoryIndex
+            btn.tintColor = isActive ? .systemBlue : .secondaryLabel
+            btn.accessibilityTraits = isActive ? [.button, .selected] : .button
         }
     }
 

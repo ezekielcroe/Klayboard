@@ -864,7 +864,7 @@ final class KeyboardRenderView: UIView {
 
         // Visual cue: dim everything but the spacebar (both halves of a
         // split spacebar).
-        UIView.animate(withDuration: 0.15) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) {
             for kv in self.keyViews where kv !== spacebar && kv.definition.action != .space {
                 kv.alpha = 0.35
             }
@@ -892,7 +892,7 @@ final class KeyboardRenderView: UIView {
         cursorModeAccumulator.removeValue(forKey: touch)
 
         if cursorModeTouches.isEmpty {
-            UIView.animate(withDuration: 0.15) {
+            UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseIn) {
                 for kv in self.keyViews { kv.alpha = 1.0 }
             }
         }
@@ -997,9 +997,11 @@ final class VariantPickerView: UIView {
         isUserInteractionEnabled = false
         backgroundColor = UIColor.systemBackground
         layer.cornerRadius = 10
+        layer.borderWidth = 1
+        layer.borderColor = UIColor.separator.cgColor
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 5
+        layer.shadowOpacity = 0.07
+        layer.shadowRadius = 8
         layer.shadowOffset = CGSize(width: 0, height: 2)
 
         for (i, v) in variants.enumerated() {
@@ -1081,11 +1083,19 @@ final class KeyView: UIView {
 
     private func setupAppearance() {
         layer.cornerRadius = 5
+        // A hairline edge separates the key from the keyboard; the shadow
+        // under it stays soft and faint.
+        layer.borderWidth = 1
         layer.shadowColor = UIColor.black.cgColor
         layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowOpacity = 0.15
-        layer.shadowRadius = 0.5
+        layer.shadowOpacity = 0.07
+        layer.shadowRadius = 1
         layer.masksToBounds = false
+
+        // VoiceOver: each key is a keyboard key. The render view's touch
+        // handling receives VoiceOver's activation like any other touch.
+        isAccessibilityElement = true
+        accessibilityTraits = .keyboardKey
 
         applyStyle(definition.style, highlighted: false)
 
@@ -1099,7 +1109,7 @@ final class KeyView: UIView {
 
         if let alt = definition.altAction, case .character(let c) = alt {
             altLabel.text = c
-            altLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
+            altLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
             altLabel.textColor = UIColor.secondaryLabel
             altLabel.textAlignment = .right
             addSubview(altLabel)
@@ -1110,13 +1120,14 @@ final class KeyView: UIView {
         super.layoutSubviews()
         label.frame = bounds.insetBy(dx: 2, dy: 2)
         altLabel.frame = CGRect(
-            x: bounds.width - 14, y: 2,
-            width: 12, height: 12
+            x: bounds.width - 16, y: 1,
+            width: 14, height: 15
         )
     }
 
     private func updateLabelContent() {
         let text = definition.label
+        updateAccessibility()
 
         if text.hasPrefix("sf:") {
             let symbolName = resolveSymbolName(String(text.dropFirst(3)))
@@ -1149,6 +1160,22 @@ final class KeyView: UIView {
         label.text = displayText
     }
 
+    private func updateAccessibility() {
+        let name = definition.accessibilityName
+        if case .character = definition.action, currentShiftState != .off {
+            accessibilityLabel = name.uppercased()
+        } else {
+            accessibilityLabel = name
+        }
+        if definition.action == .shift {
+            switch currentShiftState {
+            case .off:      accessibilityValue = nil
+            case .shifted:  accessibilityValue = "on"
+            case .capsLock: accessibilityValue = "caps lock"
+            }
+        }
+    }
+
     private func resolveSymbolName(_ baseName: String) -> String {
         guard definition.action == .shift else { return baseName }
         switch currentShiftState {
@@ -1162,16 +1189,19 @@ final class KeyView: UIView {
         applyStyle(definition.style, highlighted: highlighted)
     }
 
+    /// Brief tint confirming a swipe or long-press action. An instant
+    /// state change, held for 100ms; nothing is animated.
     func flashAlt() {
-        UIView.animate(withDuration: 0.08, animations: {
-            self.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.3)
-        }, completion: { _ in
+        backgroundColor = UIColor.systemBlue.withAlphaComponent(0.3)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
             self.applyStyle(self.definition.style, highlighted: false)
-        })
+        }
     }
 
     private func applyStyle(_ style: KeyStyle, highlighted: Bool) {
         let isDark = traitCollection.userInterfaceStyle == .dark
+        layer.borderColor = (isDark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 0, alpha: 0.08)).cgColor
 
         if highlighted {
             backgroundColor = UIColor.systemBlue.withAlphaComponent(0.4)
@@ -1224,14 +1254,16 @@ final class KeyPopupView: UIView {
         isUserInteractionEnabled = false
         backgroundColor = UIColor.systemBackground
         layer.cornerRadius = 8
+        layer.borderWidth = 1
+        layer.borderColor = UIColor.separator.cgColor
         layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 4
+        layer.shadowOpacity = 0.07
+        layer.shadowRadius = 8
         layer.shadowOffset = CGSize(width: 0, height: 2)
 
         let lbl = UILabel(frame: bounds)
         lbl.textAlignment = .center
-        lbl.font = UIFont.systemFont(ofSize: 28, weight: .light)
+        lbl.font = UIFont.systemFont(ofSize: 28, weight: .regular)
 
         let text = keyView.definition.label
         if !text.hasPrefix("sf:") {

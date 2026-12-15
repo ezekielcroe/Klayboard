@@ -35,6 +35,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
+        // One accent for every interactive control; switches default to green.
+        UISwitch.appearance().onTintColor = UIColor(named: "AccentColor")
  
         if OnboardingViewController.isCompleted {
             window.rootViewController = UINavigationController(

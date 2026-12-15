@@ -113,6 +113,52 @@ extension KeyDefinition {
     }
 }
 
+extension KeyDefinition {
+    /// What VoiceOver reads for this key. Icon keys (`sf:` labels) are
+    /// named by their action; character keys read their character.
+    var accessibilityName: String {
+        switch action {
+        case .character(let c):
+            switch c {
+            case " ":  return "space"
+            case "\t": return "tab"
+            default:   return c
+            }
+        case .space:                  return "space"
+        case .returnKey:              return "return"
+        case .backspace:              return "delete"
+        case .shift:                  return "shift"
+        case .capsLock:               return "caps lock"
+        case .switchLayout(let id):
+            switch id {
+            case .symbols:  return "symbols"
+            case .standard: return label.hasPrefix("sf:") ? "standard layout" : label
+            case .coding:   return "coding layout"
+            case .markdown: return "markdown layout"
+            }
+        case .moveCursorForwardWord:  return "next word"
+        case .moveCursorBackwardWord: return "previous word"
+        case .moveCursorForward:      return "move cursor right"
+        case .moveCursorBackward:     return "move cursor left"
+        case .deleteWord:             return "delete word"
+        case .deleteToLineStart:      return "delete to line start"
+        case .toggleCase:             return "change case"
+        case .insertMacro:            return label.hasPrefix("sf:") ? "insert snippet" : label
+        case .shiftTab:               return "shift tab"
+        case .copy:                   return "copy"
+        case .copyAndSave:            return "copy and save"
+        case .cut:                    return "cut"
+        case .paste:                  return "paste"
+        case .showClipboardHistory:   return "clipboard history"
+        case .showEmojiPicker:        return "emoji"
+        case .toggleUtilityRow:       return "show or hide tools row"
+        case .dismissKeyboard:        return "hide keyboard"
+        case .nextKeyboard:           return "next keyboard"
+        case .none:                   return label.hasPrefix("sf:") ? "" : label
+        }
+    }
+}
+
 // ─────────────────────────────────────────────
 // MARK: - Shift State
 // ─────────────────────────────────────────────
@@ -263,6 +309,37 @@ struct MacroDefinition: Codable, Hashable, Identifiable {
         self.trigger = trigger
         self.expansion = expansion
         self.isEnabled = isEnabled
+    }
+}
+
+extension MacroDefinition {
+    /// Keeps the identity and on/off state of an edited macro.
+    func replacing(trigger: String, expansion: String) -> MacroDefinition {
+        MacroDefinition(id: id, trigger: trigger, expansion: expansion, isEnabled: isEnabled)
+    }
+
+    private init(id: UUID, trigger: String, expansion: String, isEnabled: Bool) {
+        self.id = id
+        self.trigger = trigger
+        self.expansion = expansion
+        self.isEnabled = isEnabled
+    }
+}
+
+/// Field checks for the macro editor. Messages say what to do next.
+enum MacroValidation {
+    static func triggerError(_ trigger: String, existing: [MacroDefinition], editing id: UUID?) -> String? {
+        if trigger.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Add a trigger, such as @@."
+        }
+        if existing.contains(where: { $0.trigger == trigger && $0.id != id }) {
+            return "Another macro already uses \u{201C}\(trigger)\u{201D}. Pick a different trigger."
+        }
+        return nil
+    }
+
+    static func expansionError(_ expansion: String) -> String? {
+        expansion.isEmpty ? "Add the text this trigger should insert." : nil
     }
 }
 

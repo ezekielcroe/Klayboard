@@ -18,7 +18,9 @@ private enum OnboardingConstants {
             ? UIColor(red: 0.10, green: 0.09, blue: 0.08, alpha: 1.0)
             : UIColor(red: 0.96, green: 0.94, blue: 0.91, alpha: 1.0)
     }
-    static let warmAccent       = UIColor(red: 0.72, green: 0.52, blue: 0.32, alpha: 1.0) // terracotta
+    /// The app's accent (Assets: AccentColor), terracotta. Dark enough for
+    /// white button text at 4.5:1; lighter in dark mode.
+    static let warmAccent       = UIColor(named: "AccentColor") ?? UIColor(red: 0.62, green: 0.42, blue: 0.24, alpha: 1.0)
     static let subtleText       = UIColor.secondaryLabel
 }
 
@@ -129,7 +131,7 @@ extension OnboardingViewController: OnboardingPageDelegate {
             return
         }
 
-        UIView.transition(with: window, duration: 0.35, options: .transitionCrossDissolve, animations: {
+        UIView.transition(with: window, duration: 0.3, options: .transitionCrossDissolve, animations: {
             window.rootViewController = nav
         })
     }
@@ -199,7 +201,7 @@ private final class WelcomePage: UIViewController {
         // ── Logo / title ──────────────────────
         let titleLabel = UILabel()
         titleLabel.text = "KLAYBOARD"
-        titleLabel.font = UIFont.systemFont(ofSize: 48, weight: .black)
+        titleLabel.font = UIFont.systemFont(ofSize: 48, weight: .semibold)
         titleLabel.textColor = OnboardingConstants.warmAccent
         titleLabel.textAlignment = .center
 
@@ -227,7 +229,7 @@ private final class WelcomePage: UIViewController {
         startButton.addTarget(self, action: #selector(didTapStart), for: .touchUpInside)
 
         let skipButton = UIButton(type: .system)
-        skipButton.setTitle("Skip setup", for: .normal)
+        skipButton.setTitle("Skip Setup", for: .normal)
         skipButton.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .regular)
         skipButton.setTitleColor(OnboardingConstants.subtleText, for: .normal)
         skipButton.addTarget(self, action: #selector(didTapSkip), for: .touchUpInside)
@@ -295,7 +297,7 @@ private final class InstallPage: UIViewController {
         // ── Title ─────────────────────────────
         let title = UILabel()
         title.text = "Enable Klayboard"
-        title.font = UIFont.systemFont(ofSize: 28, weight: .bold)
+        title.font = UIFont.systemFont(ofSize: 28, weight: .semibold)
         title.textColor = .label
         title.textAlignment = .center
 
@@ -334,7 +336,6 @@ private final class InstallPage: UIViewController {
         bottomStack.spacing = 14
         bottomStack.alignment = .center
         bottomStack.translatesAutoresizingMaskIntoConstraints = false
-
         // Title and steps scroll; the buttons stay pinned at the bottom.
         // Both iPhone Duo screens are under 680pt tall, and the outer
         // screen's side bar narrows the card, so the steps don't always fit.
@@ -350,6 +351,11 @@ private final class InstallPage: UIViewController {
         let content = scrollView.contentLayoutGuide
 
         NSLayoutConstraint.activate([
+            // Centered stacks don't limit a label's width: without this the
+            // hint runs off both edges on narrow screens instead of wrapping.
+            statusLabel.widthAnchor.constraint(
+                lessThanOrEqualTo: view.safeAreaLayoutGuide.widthAnchor, constant: -64),
+
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -418,7 +424,7 @@ private final class InstallPage: UIViewController {
         // App Group, so the container app's settings can't reach it either.
         let fullAccessNote = UILabel()
         fullAccessNote.text = "Full Access is optional — Klayboard types without it. Granting it unlocks clipboard history, copy/paste keys, haptics, and your settings from this app (layouts, macros, per-key changes). Klayboard has no network code; nothing you type leaves this device."
-        fullAccessNote.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        fullAccessNote.font = UIFont.systemFont(ofSize: 14, weight: .regular)
         fullAccessNote.textColor = OnboardingConstants.subtleText
         fullAccessNote.numberOfLines = 0
         stack.addArrangedSubview(fullAccessNote)
@@ -440,7 +446,7 @@ private final class InstallPage: UIViewController {
 
         let badge = UILabel()
         badge.text = number
-        badge.font = UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
+        badge.font = UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
         badge.textColor = .white
         badge.textAlignment = .center
         badge.backgroundColor = OnboardingConstants.warmAccent
@@ -497,7 +503,11 @@ private final class InstallPage: UIViewController {
             // users who granted Full Access. Users who declined land on the
             // hasVisitedSettings branch below — expected, not a bug.
             statusLabel.text = "✓ Klayboard is enabled and ready"
-            statusLabel.textColor = UIColor.systemGreen
+            // systemGreen is ~2:1 on the cream background; this green is
+            // 4.5:1 or better in light mode.
+            statusLabel.textColor = UIColor { $0.userInterfaceStyle == .dark
+                ? .systemGreen
+                : UIColor(red: 0.12, green: 0.47, blue: 0.22, alpha: 1) }
         } else if hasVisitedSettings {
             // User went to Settings and came back
             statusLabel.text = "Done adding Klayboard? Tap Next.\nYou can try it out at the end of the tour."
@@ -558,7 +568,7 @@ private final class LayoutTourPage: UIViewController {
         // ── Title ─────────────────────────────
         let title = UILabel()
         title.text = "Your Keyboard"
-        title.font = UIFont.systemFont(ofSize: 28, weight: .bold)
+        title.font = UIFont.systemFont(ofSize: 28, weight: .semibold)
         title.textColor = .label
         title.textAlignment = .center
         title.translatesAutoresizingMaskIntoConstraints = false
@@ -568,7 +578,7 @@ private final class LayoutTourPage: UIViewController {
         diagramContainer.translatesAutoresizingMaskIntoConstraints = false
 
         let rowData: [(String, UIColor)] = [
-            ("«   »   Aa   TAB   ⎘   📋   ⌫█   </>", UIColor.systemGray5),
+            ("", UIColor.systemGray5),   // utility row: SF Symbols, see utilityRowText
             ("1   2   3   4   5   6   7   8   9   0", UIColor.systemGray4),
             ("q  w  e  r  t  y  u  i  o  p", UIColor.secondarySystemGroupedBackground),
             ("a  s  d  f  g  h  j  k  l", UIColor.secondarySystemGroupedBackground),
@@ -588,12 +598,16 @@ private final class LayoutTourPage: UIViewController {
             rowView.translatesAutoresizingMaskIntoConstraints = false
 
             let label = UILabel()
-            label.text = text
-            label.font = UIFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+            label.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+            if i == 0 {
+                label.attributedText = Self.utilityRowText(font: label.font)
+            } else {
+                label.text = text
+            }
             label.textColor = .label
             label.textAlignment = .center
             label.adjustsFontSizeToFitWidth = true
-            label.minimumScaleFactor = 0.6
+            label.minimumScaleFactor = 12.0 / 13.0
             label.translatesAutoresizingMaskIntoConstraints = false
 
             rowView.addSubview(label)
@@ -693,12 +707,15 @@ private final class LayoutTourPage: UIViewController {
     private func highlightRow(_ index: Int) {
         let (name, desc) = rowDescriptions[index]
 
-        UIView.animate(withDuration: 0.3) {
+        // The border changes instantly; only the scale animates, and not
+        // at all under Reduce Motion.
+        let scale: CGFloat = UIAccessibility.isReduceMotionEnabled ? 1.0 : 1.03
+        UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseOut) {
             for (i, rv) in self.rowViews.enumerated() {
                 if i == index {
                     rv.layer.borderWidth = 2.0
                     rv.layer.borderColor = OnboardingConstants.warmAccent.cgColor
-                    rv.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
+                    rv.transform = CGAffineTransform(scaleX: scale, y: scale)
                 } else {
                     rv.layer.borderWidth = 0
                     rv.layer.borderColor = UIColor.clear.cgColor
@@ -707,15 +724,38 @@ private final class LayoutTourPage: UIViewController {
             }
         }
 
-        UIView.transition(with: rowLabels[0], duration: 0.25, options: .transitionCrossDissolve) {
+        UIView.transition(with: rowLabels[0], duration: 0.2, options: .transitionCrossDissolve) {
             self.rowLabels[0].text = name
         }
-        UIView.transition(with: rowLabels[1], duration: 0.25, options: .transitionCrossDissolve) {
+        UIView.transition(with: rowLabels[1], duration: 0.2, options: .transitionCrossDissolve) {
             self.rowLabels[1].text = desc
         }
     }
 
     @objc private func didTapNext() { delegate?.onboardingAdvance() }
+
+    /// The utility row as the keyboard draws it: the same SF Symbols, so
+    /// copy, paste and delete-word don't depend on font fallback glyphs.
+    private static func utilityRowText(font: UIFont) -> NSAttributedString {
+        let items: [String] = [
+            "sf:chevron.left.2", "sf:chevron.right.2", "Aa", "TAB",
+            "sf:doc.on.doc", "sf:doc.on.clipboard", "sf:delete.backward",
+            "sf:chevron.left.forwardslash.chevron.right",
+        ]
+        let config = UIImage.SymbolConfiguration(font: font)
+        let out = NSMutableAttributedString()
+        for (i, item) in items.enumerated() {
+            if i > 0 { out.append(NSAttributedString(string: "   ", attributes: [.font: font])) }
+            if item.hasPrefix("sf:"),
+               let img = UIImage(systemName: String(item.dropFirst(3)), withConfiguration: config) {
+                let attachment = NSTextAttachment(image: img.withTintColor(.label, renderingMode: .alwaysOriginal))
+                out.append(NSAttributedString(attachment: attachment))
+            } else {
+                out.append(NSAttributedString(string: item, attributes: [.font: font]))
+            }
+        }
+        return out
+    }
 }
 
 
@@ -740,7 +780,7 @@ private final class HiddenPowersPage: UIViewController {
         // ── Title ─────────────────────────────
         let title = UILabel()
         title.text = "Hidden Superpowers"
-        title.font = UIFont.systemFont(ofSize: 28, weight: .bold)
+        title.font = UIFont.systemFont(ofSize: 28, weight: .semibold)
         title.textColor = .label
         title.textAlignment = .center
         title.translatesAutoresizingMaskIntoConstraints = false
@@ -750,7 +790,7 @@ private final class HiddenPowersPage: UIViewController {
             makeFeatureCard(
                 icon: "hand.draw",
                 title: "Swipe for Symbols and Capitals",
-                body: "Every letter and number key has a secondary character. Swipe down to type it instantly. Swipe up on a letter to type its capital.\n\nq → +    w → =    1 → !    2 → @"
+                body: "Every letter and number key has a secondary character. Swipe down to type it instantly. Swipe up on a letter to type its capital.\n\nq → {    w → }    1 → !    2 → @"
             ),
             makeFeatureCard(
                 icon: "character.magnify",
@@ -884,7 +924,7 @@ private final class TryItPage: UIViewController {
     private let contentView = UIView()
     private let textView = UITextView()
     private var challengeLabels: [UILabel] = []
-    private let doneButton = makePrimaryButton(title: "I'm Ready")
+    private let doneButton = makePrimaryButton(title: "Finish Setup")
 
     // Challenges for the user to try
     private let challenges = [
@@ -954,7 +994,7 @@ private final class TryItPage: UIViewController {
         // ── Elements ──────────────────────────
         let title = UILabel()
         title.text = "Take It for a Spin"
-        title.font = UIFont.systemFont(ofSize: 28, weight: .bold)
+        title.font = UIFont.systemFont(ofSize: 28, weight: .semibold)
         title.textColor = .label
         title.textAlignment = .center
         title.translatesAutoresizingMaskIntoConstraints = false

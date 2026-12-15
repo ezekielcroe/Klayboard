@@ -275,7 +275,7 @@
 				DEVELOPMENT_TEAM = 9Y77PNP57U;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Klayboard/ContainerApp-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = KlayBoard;
+				INFOPLIST_KEY_CFBundleDisplayName = Klayboard;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -317,7 +317,7 @@
 				DEVELOPMENT_TEAM = 9Y77PNP57U;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Klayboard/ContainerApp-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = KlayBoard;
+				INFOPLIST_KEY_CFBundleDisplayName = Klayboard;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
