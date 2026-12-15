@@ -71,7 +71,13 @@ enum WordEndContext: Equatable {
         var letters: [Character] = []
         var sawBoundary = false
         for c in text.reversed() {
-            guard let lower = Self.asciiLetter(c) else { sawBoundary = true; break }
+            guard let lower = Self.asciiLetter(c) else {
+                // Letters after an apostrophe are a contraction's tail
+                // ("n't", "'s"), which the table doesn't model.
+                if Self.apostrophes.contains(c) { self = .unknown; return }
+                sawBoundary = true
+                break
+            }
             letters.insert(lower, at: 0)
             if letters.count == 3 { break }
         }
@@ -86,6 +92,7 @@ enum WordEndContext: Equatable {
     }
 
     private static let closingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?", ")"]
+    private static let apostrophes: Set<Character> = ["'", "\u{2019}"]
 
     private static func asciiLetter(_ c: Character) -> Character? {
         guard c.unicodeScalars.count == 1, let s = c.unicodeScalars.first else { return nil }

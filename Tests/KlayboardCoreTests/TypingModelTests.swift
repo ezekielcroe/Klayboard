@@ -68,6 +68,10 @@ struct WordEndTests {
         #expect(WordEndContext(textBefore: "", reachesFieldStart: false) == .unknown)
         #expect(WordEndContext(textBefore: "a3", reachesFieldStart: false) == .unknown)
         #expect(WordEndContext(textBefore: "don'", reachesFieldStart: false) == .unknown)
+        // A contraction's tail ("n't", "'s") is not a one-letter word.
+        #expect(WordEndContext(textBefore: "on't", reachesFieldStart: false) == .unknown)
+        #expect(WordEndContext(textBefore: "it\u{2019}s", reachesFieldStart: false) == .unknown)
+        #expect(WordEndContext(textBefore: "e'll", reachesFieldStart: false) == .unknown)
     }
 
     @Test func tableHasOneEntryPerLetterPair() {
