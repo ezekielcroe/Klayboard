@@ -323,9 +323,9 @@ final class SettingsViewController: UITableViewController {
             } else {
                 cell.textLabel?.attributedText = nil
                 cell.textLabel?.text = "Add Macro"
-                cell.textLabel?.textColor = view.tintColor
+                cell.textLabel?.textColor = .tintColor
                 cell.imageView?.image = Self.rowIcon("plus.circle.fill")
-                cell.imageView?.tintColor = view.tintColor
+                cell.imageView?.tintColor = nil // inherits the accent, dimming with it
                 cell.accessoryType = .none
             }
             return cell
@@ -403,7 +403,7 @@ final class SettingsViewController: UITableViewController {
         // ── Selection indicator (leading image) ──
         let iconName = isSelected ? "checkmark.circle.fill" : "circle"
         cell.imageView?.image = Self.rowIcon(iconName, pointSize: 22)
-        cell.imageView?.tintColor = isSelected ? view.tintColor : .systemGray3
+        cell.imageView?.tintColor = isSelected ? nil : .systemGray3 // nil inherits the accent
 
         // ── Detail button (trailing ⓘ) ───────
         // Tapping this fires accessoryButtonTappedForRowWith → pushes to per-key customizer
