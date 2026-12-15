@@ -353,7 +353,6 @@ struct UserOverride: Codable, Hashable, Identifiable {
     let newLabel: String?
     let newAction: KeyAction
     let newAltAction: KeyAction?
-    let newswipeUpAction: KeyAction?
     let appliesToLayouts: Set<LayoutID>
 
     init(
@@ -361,7 +360,6 @@ struct UserOverride: Codable, Hashable, Identifiable {
         newLabel: String? = nil,
         newAction: KeyAction,
         newAltAction: KeyAction? = nil,
-        newswipeUpAction: KeyAction? = nil,
         appliesToLayouts: Set<LayoutID> = []
     ) {
         self.id = UUID()
@@ -369,7 +367,6 @@ struct UserOverride: Codable, Hashable, Identifiable {
         self.newLabel = newLabel
         self.newAction = newAction
         self.newAltAction = newAltAction
-        self.newswipeUpAction = newswipeUpAction
         self.appliesToLayouts = appliesToLayouts
     }
 

@@ -41,6 +41,25 @@ struct ConfigurationTests {
         defaults.removeObject(forKey: AppConstants.userConfigKey)
     }
 
+    /// Overrides once carried a swipe-up action that nothing applied.
+    /// Settings saved with it must still load, keeping the override.
+    @Test func loadsOverrideWithRetiredSwipeUpField() throws {
+        var config = UserConfiguration.default
+        config.overrides = [UserOverride(targetKeyID: "q", newAction: .character("q"),
+                                         newAltAction: .character("{"),
+                                         appliesToLayouts: [.standard])]
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as! [String: Any]
+        var overrides = json["overrides"] as! [[String: Any]]
+        overrides[0]["newswipeUpAction"] = overrides[0]["newAltAction"]
+        json["overrides"] = overrides
+        defaults.set(try JSONSerialization.data(withJSONObject: json), forKey: AppConstants.userConfigKey)
+
+        let loaded = UserConfiguration.load()
+        #expect(loaded.overrides.count == 1)
+        #expect(loaded.overrides.first?.newAltAction == .character("{"))
+        defaults.removeObject(forKey: AppConstants.userConfigKey)
+    }
+
     @Test func unreadableConfigurationFallsBackToDefault() {
         defaults.set(Data("not json".utf8), forKey: AppConstants.userConfigKey)
         #expect(UserConfiguration.load().activeLayoutID == UserConfiguration.default.activeLayoutID)
