@@ -99,6 +99,50 @@ struct KeyDefinition: Codable, Hashable {
     }
 }
 
+extension KeyDefinition {
+    /// The letter a swipe up on this key types in the other case, or nil.
+    /// Only plain letter keys qualify, and an explicit `swipeUpAction`
+    /// (the spacebar's dismiss, for instance) always takes precedence.
+    var caseSwipeLetter: String? {
+        guard swipeUpAction == nil,
+              style == .standard,
+              case .character(let c) = action,
+              c.count == 1,
+              c.uppercased() != c.lowercased() else { return nil }
+        return c
+    }
+}
+
+// ─────────────────────────────────────────────
+// MARK: - Shift State
+// ─────────────────────────────────────────────
+
+enum ShiftState: Equatable {
+    case off
+    case shifted
+    case capsLock
+
+    /// What a tap on a character key inserts, and the shift state after it.
+    /// A one-shot shift is used up; caps lock stays.
+    func tap(_ character: String) -> (text: String, next: ShiftState) {
+        switch self {
+        case .off:      return (character, .off)
+        case .shifted:  return (character.uppercased(), .off)
+        case .capsLock: return (character.uppercased(), .capsLock)
+        }
+    }
+
+    /// What a swipe up on a letter inserts: a capital, or a lowercase letter
+    /// while caps lock is on. A one-shot shift is used up, as a tap would.
+    func swipeUp(_ letter: String) -> (text: String, next: ShiftState) {
+        switch self {
+        case .off:      return (letter.uppercased(), .off)
+        case .shifted:  return (letter.uppercased(), .off)
+        case .capsLock: return (letter.lowercased(), .capsLock)
+        }
+    }
+}
+
 enum KeyStyle: String, Codable, Hashable {
     case standard
     case modifier

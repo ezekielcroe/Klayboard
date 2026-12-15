@@ -9,6 +9,8 @@ final class KeyboardRenderView: UIView {
     // ── Callbacks ────────────────────────────
     var actionHandler: ((KeyAction) -> Void)?
     var longPressActionHandler: ((KeyAction) -> Void)?
+    /// Swipe up on a letter key; receives the key's letter as labelled.
+    var caseSwipeHandler: ((String) -> Void)?
     var deleteBeganHandler: (() -> Void)?
     var deleteEndedHandler: (() -> Void)?
     var cursorModeBeganHandler: (() -> Void)?
@@ -99,8 +101,8 @@ final class KeyboardRenderView: UIView {
     /// Touches that slid off their initial key. Their touch-down point does
     /// not belong to the committed key, so they are excluded from calibration.
     private var retargetedTouches: Set<UITouch> = []
-    /// Bigram context captured when each touch began.
-    private var contextByTouch: [UITouch: BigramContext] = [:]
+    /// Typing context captured when each touch began.
+    private var contextByTouch: [UITouch: TypingContext] = [:]
 
     // ── Key order (rollover) ─────────────────
     /// Press order of live touches, so rolled-over keys commit oldest first.
@@ -117,11 +119,15 @@ final class KeyboardRenderView: UIView {
     /// Supplies the text context before the cursor at touch-down.
     /// Owned by KeyboardViewController, which tracks its own insertions and
     /// re-syncs from the document proxy after edits it can't track locally.
-    var bigramContextProvider: (() -> BigramContext)?
+    var typingContextProvider: (() -> TypingContext)?
 
-    /// How strongly bigram frequency influences key targeting.
-    /// 0.0 = pure geometry. 0.35 = moderate bias. 0.6 = strong bias.
-    var bigramInfluence: CGFloat = 0.25
+    /// How strongly bigram frequency influences letter-vs-letter targeting.
+    /// 0.0 = pure geometry. Set per layout from `LanguagePriorWeights`.
+    var bigramInfluence: CGFloat = LanguagePriorWeights.prose.bigram
+
+    /// How strongly the word-end prior moves the space bar's reach into
+    /// the bottom letter row. 0.0 = geometry (undershoot) only.
+    var wordEndInfluence: CGFloat = LanguagePriorWeights.prose.wordEnd
 
     /// During touchesMoved the active key keeps the touch until the finger
     /// is this many points outside its hit cell. Prevents micro-drift flips.
@@ -348,7 +354,7 @@ final class KeyboardRenderView: UIView {
             // Any touch still down is now part of a rollover.
             for other in activeKeyByTouch.keys { overlappedTouches.insert(other) }
 
-            let context = bigramContextProvider?() ?? .none
+            let context = typingContextProvider?() ?? .none
             guard let kv = hitKeyView(for: touch, context: context) else { continue }
 
             // Track state
@@ -417,6 +423,18 @@ final class KeyboardRenderView: UIView {
                               dy < -threshold * (swipeUp == .dismissKeyboard ? dismissSwipeMultiplier : 1) {
                         // SWIPE UP — tertiary action
                         actionHandler?(swipeUp)
+                        noteAltActionCommitted(swipeUp)
+                        swipeConsumedTouches.insert(touch)
+                        cancelLongPress(for: touch)
+                        hidePopup()
+                        continue
+                    } else if let letter = kv.definition.caseSwipeLetter, dy < -threshold {
+                        // SWIPE UP on a letter — the other case (capital,
+                        // or lowercase under caps lock). No calibration
+                        // sample: the touch-down point isn't a plain tap.
+                        caseSwipeHandler?(letter)
+                        noteCharacterCommitted(sample: nil)
+                        kv.flashAlt()
                         swipeConsumedTouches.insert(touch)
                         cancelLongPress(for: touch)
                         hidePopup()
@@ -612,13 +630,13 @@ final class KeyboardRenderView: UIView {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     /// Initial hit test for touchesBegan. No hysteresis.
-    private func hitKeyView(for touch: UITouch, context: BigramContext) -> KeyView? {
+    private func hitKeyView(for touch: UITouch, context: TypingContext) -> KeyView? {
         bestKeyView(at: touch.location(in: self), currentKey: nil, context: context)
     }
 
     /// Hit test for touchesMoved. The active key keeps the touch until the
     /// finger is `hysteresisMargin` outside its cell.
-    private func hitKeyViewForMove(for touch: UITouch, currentKey: KeyView?, context: BigramContext) -> KeyView? {
+    private func hitKeyViewForMove(for touch: UITouch, currentKey: KeyView?, context: TypingContext) -> KeyView? {
         bestKeyView(at: touch.location(in: self), currentKey: currentKey, context: context)
     }
 
@@ -640,7 +658,11 @@ final class KeyboardRenderView: UIView {
     ///    0 at the shared boundary to `containmentBonus` at the band's far
     ///    edge, so the language model only matters for genuinely ambiguous
     ///    touches.
-    private func bestKeyView(at pt: CGPoint, currentKey: KeyView?, context: BigramContext) -> KeyView? {
+    ///
+    /// 3. SPACE AND RETURN. The one exception to ownership: a letter touch
+    ///    near the bottom of its cell can go to the space or return key
+    ///    directly below (see `lowerKey(claiming:below:context:)`).
+    private func bestKeyView(at pt: CGPoint, currentKey: KeyView?, context: TypingContext) -> KeyView? {
 
         // Hysteresis (touchesMoved only)
         if let current = currentKey,
@@ -664,12 +686,52 @@ final class KeyboardRenderView: UIView {
                 bestKey = kv
             }
         }
-        return bestKey
+        return lowerKey(claiming: pt, below: bestKey, context: context) ?? bestKey
+    }
+
+    /// The space or return key directly below `letter`, if it claims a
+    /// touch at `pt` that lies in `letter`'s cell. Fast typing lands short
+    /// of these keys, so they reach up into the bottom letter row: about
+    /// the visual gap when the language prior has no opinion, further when
+    /// the word has likely ended, less mid-word. See TouchModel.
+    private func lowerKey(claiming pt: CGPoint, below letter: KeyView, context: TypingContext) -> KeyView? {
+        guard case .character(let c) = letter.definition.action,
+              c.count == 1,
+              let ch = c.lowercased().first,
+              ch.isASCII, ch.isLetter else { return nil }
+
+        for kv in keyViews {
+            let cell = kv.hitRect
+            guard pt.x >= cell.minX, pt.x < cell.maxX, pt.y < cell.minY,
+                  abs(cell.minY - letter.hitRect.maxY) < 1 else { continue }
+
+            let undershoot: CGFloat
+            let languageLogOdds: CGFloat
+            switch kv.definition.action {
+            case .space:
+                undershoot = TouchModel.spaceUndershoot
+                languageLogOdds = bigramModel.spaceLogOdds(over: ch, context: context) * wordEndInfluence
+            case .returnKey:
+                undershoot = TouchModel.returnUndershoot
+                languageLogOdds = 0
+            default:
+                continue
+            }
+
+            let wins = touchModel.lowerKeyWins(
+                touchY: pt.y,
+                letterCenterY: letter.frame.midY, letterHeight: letter.frame.height,
+                lowerCenterY: kv.frame.midY, lowerCellTop: cell.minY,
+                undershoot: undershoot, languageLogOdds: languageLogOdds,
+                scale: scale)
+            return wins ? kv : nil
+        }
+        return nil
     }
 
     /// Gaussian log-probability of the point for this key, plus the bigram
     /// weight of the key's letter given the preceding text.
-    private func characterScore(for kv: KeyView, at pt: CGPoint, context: BigramContext) -> CGFloat {
+    private func characterScore(for kv: KeyView, at pt: CGPoint, context: TypingContext) -> CGFloat {
         var score = touchModel.logProbability(
             touchPoint: pt,
             keyCenter: CGPoint(x: kv.frame.midX, y: kv.frame.midY),
@@ -680,7 +742,7 @@ final class KeyboardRenderView: UIView {
            case .character(let c) = kv.definition.action,
            c.count == 1,
            let next = c.lowercased().first {
-            score += bigramModel.weight(context: context, next: next) * bigramInfluence
+            score += bigramModel.weight(context: context.previous, next: next) * bigramInfluence
         }
         return score
     }

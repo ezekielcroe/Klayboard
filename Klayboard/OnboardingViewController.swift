@@ -749,8 +749,8 @@ private final class HiddenPowersPage: UIViewController {
         let cards = [
             makeFeatureCard(
                 icon: "hand.draw",
-                title: "Swipe Down for Symbols",
-                body: "Every letter and number key has a secondary character. Swipe down to type it instantly.\n\nq → +    w → =    1 → !    2 → @"
+                title: "Swipe for Symbols and Capitals",
+                body: "Every letter and number key has a secondary character. Swipe down to type it instantly. Swipe up on a letter to type its capital.\n\nq → +    w → =    1 → !    2 → @"
             ),
             makeFeatureCard(
                 icon: "character.magnify",
