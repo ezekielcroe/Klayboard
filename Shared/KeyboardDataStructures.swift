@@ -55,7 +55,6 @@ enum KeyAction: Codable, Hashable {
     // Clipboard
     case copy
     case copyAndSave        // copy + add to Klayboard's clipboard history
-    case cut
     case paste
     case showClipboardHistory
     case showEmojiPicker
@@ -151,7 +150,6 @@ extension KeyDefinition {
         case .shiftTab:               return "shift tab"
         case .copy:                   return "copy"
         case .copyAndSave:            return "copy and save"
-        case .cut:                    return "cut"
         case .paste:                  return "paste"
         case .showClipboardHistory:   return "clipboard history"
         case .showEmojiPicker:        return "emoji"

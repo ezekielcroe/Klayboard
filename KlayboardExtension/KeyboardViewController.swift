@@ -467,20 +467,6 @@ final class KeyboardViewController: UIInputViewController {
                 }
             }
 
-        case .cut:
-            if let text = textDocumentProxy.selectedText, !text.isEmpty {
-                let mayBeTruncated = text.count >= 80
-                UIPasteboard.general.string = text
-                textDocumentProxy.deleteBackward()
-                resetInsertTracking()
-                macroEngine.resetBuffer()
-                if mayBeTruncated {
-                    showToast("Cut. Long text may be cut off — use system Cut.", warning: true)
-                } else {
-                    showToast("Cut")
-                }
-            }
-
         case .paste:
             if let text = UIPasteboard.general.string {
                 insertLongText(text)
