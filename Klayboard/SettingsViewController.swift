@@ -306,10 +306,17 @@ final class SettingsViewController: UITableViewController {
                 
                 // Use a monospaced font for the trigger to make it look like code
                 let attrStr = NSMutableAttributedString(string: "\(macro.trigger)  →  \(macro.expansion.prefix(30))")
-                attrStr.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: 15, weight: .semibold), range: NSRange(location: 0, length: macro.trigger.count))
-                
+                attrStr.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: 15, weight: .semibold), range: NSRange(location: 0, length: (macro.trigger as NSString).length))
+                attrStr.addAttribute(.foregroundColor, value: macro.isEnabled ? UIColor.label : .secondaryLabel,
+                                     range: NSRange(location: 0, length: attrStr.length))
+                if !macro.isEnabled {
+                    // Said in words, not only by the dimmed colour.
+                    attrStr.append(NSAttributedString(string: "  Off", attributes: [
+                        .font: UIFont.systemFont(ofSize: 15, weight: .medium),
+                        .foregroundColor: UIColor.secondaryLabel]))
+                }
+
                 cell.textLabel?.attributedText = attrStr
-                cell.textLabel?.textColor = macro.isEnabled ? .label : .secondaryLabel
                 cell.imageView?.image = Self.rowIcon("bolt.fill")
                 cell.imageView?.tintColor = .secondaryLabel
                 cell.accessoryType = .disclosureIndicator

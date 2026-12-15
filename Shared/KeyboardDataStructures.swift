@@ -315,9 +315,11 @@ struct MacroDefinition: Codable, Hashable, Identifiable {
 }
 
 extension MacroDefinition {
-    /// Keeps the identity and on/off state of an edited macro.
-    func replacing(trigger: String, expansion: String) -> MacroDefinition {
-        MacroDefinition(id: id, trigger: trigger, expansion: expansion, isEnabled: isEnabled)
+    /// Keeps the identity of an edited macro, and its on/off state unless
+    /// a new one is given.
+    func replacing(trigger: String, expansion: String, isEnabled: Bool? = nil) -> MacroDefinition {
+        MacroDefinition(id: id, trigger: trigger, expansion: expansion,
+                        isEnabled: isEnabled ?? self.isEnabled)
     }
 
     private init(id: UUID, trigger: String, expansion: String, isEnabled: Bool) {

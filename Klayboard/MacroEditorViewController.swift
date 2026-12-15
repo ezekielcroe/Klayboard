@@ -18,6 +18,7 @@ final class MacroEditorViewController: UIViewController {
     private let expansionField = UITextField()
     private let triggerError = UILabel()
     private let expansionError = UILabel()
+    private let enabledSwitch = UISwitch()
 
     /// - Parameters:
     ///   - macro: the macro to edit, or nil to add one.
@@ -47,6 +48,7 @@ final class MacroEditorViewController: UIViewController {
     private var isDirty: Bool {
         (triggerField.text ?? "") != (original?.trigger ?? "")
             || (expansionField.text ?? "") != (original?.expansion ?? "")
+            || enabledSwitch.isOn != (original?.isEnabled ?? true)
     }
 
     // ── Layout ────────────────────────────────
@@ -75,7 +77,10 @@ final class MacroEditorViewController: UIViewController {
             helper: "The text that replaces the trigger.",
             placeholder: "name@example.com")
 
-        let stack = UIStackView(arrangedSubviews: [triggerGroup, expansionGroup])
+        enabledSwitch.isOn = original?.isEnabled ?? true
+        enabledSwitch.addTarget(self, action: #selector(switchDidChange), for: .valueChanged)
+
+        let stack = UIStackView(arrangedSubviews: [triggerGroup, expansionGroup, makeEnabledRow()])
         stack.axis = .vertical
         stack.spacing = 24
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -129,6 +134,30 @@ final class MacroEditorViewController: UIViewController {
         return group
     }
 
+    /// "Active" with its switch on one row, and a line on what "off" does.
+    private func makeEnabledRow() -> UIView {
+        let label = UILabel()
+        label.text = "Active"
+        label.font = .systemFont(ofSize: 17)
+        label.isAccessibilityElement = false
+        enabledSwitch.accessibilityLabel = "Active"
+
+        let row = UIStackView(arrangedSubviews: [label, enabledSwitch])
+        row.alignment = .center
+        row.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+
+        let helper = UILabel()
+        helper.text = "When off, the trigger stays as you typed it."
+        helper.font = .systemFont(ofSize: 13)
+        helper.textColor = .secondaryLabel
+        helper.numberOfLines = 0
+
+        let group = UIStackView(arrangedSubviews: [row, helper])
+        group.axis = .vertical
+        group.spacing = 2
+        return group
+    }
+
     // ── Validation ────────────────────────────
 
     private func validateTrigger() -> String? {
@@ -159,6 +188,10 @@ final class MacroEditorViewController: UIViewController {
         isModalInPresentation = isDirty
     }
 
+    @objc private func switchDidChange() {
+        isModalInPresentation = isDirty
+    }
+
     // ── Actions ───────────────────────────────
 
     @objc private func didTapSave() {
@@ -171,8 +204,9 @@ final class MacroEditorViewController: UIViewController {
 
         let trigger = triggerField.text ?? ""
         let expansion = expansionField.text ?? ""
-        let macro = original?.replacing(trigger: trigger, expansion: expansion)
-            ?? MacroDefinition(trigger: trigger, expansion: expansion)
+        let isOn = enabledSwitch.isOn
+        let macro = original?.replacing(trigger: trigger, expansion: expansion, isEnabled: isOn)
+            ?? MacroDefinition(trigger: trigger, expansion: expansion, isEnabled: isOn)
         onSave(macro)
         dismiss(animated: true)
     }

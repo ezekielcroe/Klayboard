@@ -58,4 +58,12 @@ struct MacroEditorTests {
         #expect(edited.trigger == "@@@")
         #expect(edited.expansion == "b")
     }
+
+    @Test func editCanSwitchAMacroOnAndOff() {
+        let on = MacroDefinition(trigger: "@@", expansion: "a")
+        let off = on.replacing(trigger: "@@", expansion: "a", isEnabled: false)
+        #expect(off.id == on.id)
+        #expect(off.isEnabled == false)
+        #expect(off.replacing(trigger: "@@", expansion: "a", isEnabled: true).isEnabled)
+    }
 }
