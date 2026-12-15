@@ -97,6 +97,62 @@ struct TouchModel {
         base * max(scale, 0.5)
     }
 
+    // ── Space / return below the letters ────────
+    //
+    // When typing fast, a thumb travelling down from the letters to the
+    // space bar lands short of it, inside the bottom letter row. The keys
+    // below the letters (space, return) therefore expect their touches
+    // `undershoot` points higher than a plain tap would land, and compete
+    // with the letter above for touches in a band at the bottom of the
+    // letter's cell. Only the vertical axis is compared: along a wide bar
+    // every x position is an equally good aim.
+    //
+    // The undershoot values are assumed, not measured. With a 44pt row,
+    // a 6pt gap and no language opinion, the space bar's reach into the
+    // letter row is undershoot/2 − yBias = 3pt; the language prior moves
+    // it by about 1.4pt per unit of log-odds, within [0, reach cap].
+
+    /// Undershoot (pt) for touches aimed at the space bar.
+    static let spaceUndershoot: CGFloat = 10.0
+    /// Undershoot (pt) for return. Smaller: a wrong return can send a
+    /// message, so return reaches only about 1pt into the letters.
+    static let returnUndershoot: CGFloat = 6.0
+    /// The furthest a key below may reach into a letter's cell, as a share
+    /// of the letter key's height (9.7pt on a 44pt key).
+    static let maxLowerReachPerKeyHeight: CGFloat = 0.22
+
+    /// Vertical-only log-probability of a touch at `touchY` for a key whose
+    /// center is at `keyCenterY`. `undershoot` moves the expected point up.
+    func verticalLogProbability(touchY: CGFloat, keyCenterY: CGFloat,
+                                scale: CGFloat = 1.0, undershoot: CGFloat = 0) -> CGFloat {
+        let clampedScale = max(scale, 0.5)
+        let sy = baseSigmaY / clampedScale
+        let expected = keyCenterY + Self.yBias(baseYBias, scale: clampedScale) - undershoot
+        let dy = (touchY - calibrationOffset.y) - expected
+        return -0.5 * (dy * dy) / (sy * sy)
+    }
+
+    /// Whether a touch inside a letter's cell, above the top of the cell of
+    /// the key below it, goes to that lower key.
+    ///
+    /// - Parameters:
+    ///   - lowerCellTop: top edge of the lower key's hit cell.
+    ///   - languageLogOdds: log P(lower key) − log P(letter), already
+    ///     multiplied by its influence; 0 for no opinion.
+    func lowerKeyWins(touchY: CGFloat,
+                      letterCenterY: CGFloat, letterHeight: CGFloat,
+                      lowerCenterY: CGFloat, lowerCellTop: CGFloat,
+                      undershoot: CGFloat, languageLogOdds: CGFloat,
+                      scale: CGFloat = 1.0) -> Bool {
+        let depth = lowerCellTop - touchY
+        guard depth > 0 else { return true }
+        guard depth <= letterHeight * Self.maxLowerReachPerKeyHeight else { return false }
+        let letter = verticalLogProbability(touchY: touchY, keyCenterY: letterCenterY, scale: scale)
+        let lower = verticalLogProbability(touchY: touchY, keyCenterY: lowerCenterY,
+                                           scale: scale, undershoot: undershoot)
+        return lower + languageLogOdds > letter
+    }
+
     // ── Calibration ─────────────────────────────────
 
     /// Exponential moving average weight. Higher = adapts faster but more jittery.

@@ -12,6 +12,8 @@
 		FE6D36CA2F77B34200AC9410 /* BaseLayouts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */; };
 		FE6D36CB2F77B34200AC9410 /* KeyboardDataStructures.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36C82F77B34200AC9410 /* KeyboardDataStructures.swift */; };
 		FE6D36CC2F77B34200AC9410 /* BaseLayouts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */; };
+		FE6D36CE2F77B34200AC9410 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36CD2F77B34200AC9410 /* Palette.swift */; };
+		FE6D36CF2F77B34200AC9410 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36CD2F77B34200AC9410 /* Palette.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,6 +45,7 @@
 		FE6D36B72F77AA1100AC9410 /* KlayboardExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KlayboardExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseLayouts.swift; sourceTree = "<group>"; };
 		FE6D36C82F77B34200AC9410 /* KeyboardDataStructures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardDataStructures.swift; sourceTree = "<group>"; };
+		FE6D36CD2F77B34200AC9410 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -123,6 +126,7 @@
 			children = (
 				FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */,
 				FE6D36C82F77B34200AC9410 /* KeyboardDataStructures.swift */,
+				FE6D36CD2F77B34200AC9410 /* Palette.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -240,6 +244,7 @@
 			files = (
 				FE6D36C92F77B34200AC9410 /* KeyboardDataStructures.swift in Sources */,
 				FE6D36CA2F77B34200AC9410 /* BaseLayouts.swift in Sources */,
+				FE6D36CE2F77B34200AC9410 /* Palette.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,6 +254,7 @@
 			files = (
 				FE6D36CB2F77B34200AC9410 /* KeyboardDataStructures.swift in Sources */,
 				FE6D36CC2F77B34200AC9410 /* BaseLayouts.swift in Sources */,
+				FE6D36CF2F77B34200AC9410 /* Palette.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -275,7 +281,7 @@
 				DEVELOPMENT_TEAM = 9Y77PNP57U;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Klayboard/ContainerApp-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = KlayBoard;
+				INFOPLIST_KEY_CFBundleDisplayName = Klayboard;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -317,7 +323,7 @@
 				DEVELOPMENT_TEAM = 9Y77PNP57U;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Klayboard/ContainerApp-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = KlayBoard;
+				INFOPLIST_KEY_CFBundleDisplayName = Klayboard;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

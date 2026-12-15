@@ -12,6 +12,10 @@ import CoreGraphics
 enum AppConstants {
     static let appGroupID      = "group.com.GeekyZeke.Klayboard"
     static let userConfigKey   = "userConfiguration"
+    /// The saved settings as they were before a load had to skip or
+    /// default part of them. Kept so the data isn't lost when the app next
+    /// saves; written once and never overwritten.
+    static let unreadableConfigBackupKey = "userConfiguration.unreadableBackup"
     static let clipboardHistoryKey = "clipboardHistory"
 }
 
@@ -51,7 +55,6 @@ enum KeyAction: Codable, Hashable {
     // Clipboard
     case copy
     case copyAndSave        // copy + add to Klayboard's clipboard history
-    case cut
     case paste
     case showClipboardHistory
     case showEmojiPicker
@@ -96,6 +99,95 @@ struct KeyDefinition: Codable, Hashable {
         self.swipeUpAction = swipeUpAction
         self.widthMultiplier = widthMultiplier
         self.style = style
+    }
+}
+
+extension KeyDefinition {
+    /// The letter a swipe up on this key types in the other case, or nil.
+    /// Only plain letter keys qualify, and an explicit `swipeUpAction`
+    /// (the spacebar's dismiss, for instance) always takes precedence.
+    var caseSwipeLetter: String? {
+        guard swipeUpAction == nil,
+              style == .standard,
+              case .character(let c) = action,
+              c.count == 1,
+              c.uppercased() != c.lowercased() else { return nil }
+        return c
+    }
+}
+
+extension KeyDefinition {
+    /// What VoiceOver reads for this key. Icon keys (`sf:` labels) are
+    /// named by their action; character keys read their character.
+    var accessibilityName: String {
+        switch action {
+        case .character(let c):
+            switch c {
+            case " ":  return "space"
+            case "\t": return "tab"
+            default:   return c
+            }
+        case .space:                  return "space"
+        case .returnKey:              return "return"
+        case .backspace:              return "delete"
+        case .shift:                  return "shift"
+        case .capsLock:               return "caps lock"
+        case .switchLayout(let id):
+            switch id {
+            case .symbols:  return "symbols"
+            case .standard: return label.hasPrefix("sf:") ? "standard layout" : label
+            case .coding:   return "coding layout"
+            case .markdown: return "markdown layout"
+            }
+        case .moveCursorForwardWord:  return "next word"
+        case .moveCursorBackwardWord: return "previous word"
+        case .moveCursorForward:      return "move cursor right"
+        case .moveCursorBackward:     return "move cursor left"
+        case .deleteWord:             return "delete word"
+        case .deleteToLineStart:      return "delete to line start"
+        case .toggleCase:             return "change case"
+        case .insertMacro:            return label.hasPrefix("sf:") ? "insert snippet" : label
+        case .shiftTab:               return "shift tab"
+        case .copy:                   return "copy"
+        case .copyAndSave:            return "copy and save"
+        case .paste:                  return "paste"
+        case .showClipboardHistory:   return "clipboard history"
+        case .showEmojiPicker:        return "emoji"
+        case .toggleUtilityRow:       return "show or hide tools row"
+        case .dismissKeyboard:        return "hide keyboard"
+        case .nextKeyboard:           return "next keyboard"
+        case .none:                   return label.hasPrefix("sf:") ? "" : label
+        }
+    }
+}
+
+// ─────────────────────────────────────────────
+// MARK: - Shift State
+// ─────────────────────────────────────────────
+
+enum ShiftState: Equatable {
+    case off
+    case shifted
+    case capsLock
+
+    /// What a tap on a character key inserts, and the shift state after it.
+    /// A one-shot shift is used up; caps lock stays.
+    func tap(_ character: String) -> (text: String, next: ShiftState) {
+        switch self {
+        case .off:      return (character, .off)
+        case .shifted:  return (character.uppercased(), .off)
+        case .capsLock: return (character.uppercased(), .capsLock)
+        }
+    }
+
+    /// What a swipe up on a letter inserts: a capital, or a lowercase letter
+    /// while caps lock is on. A one-shot shift is used up, as a tap would.
+    func swipeUp(_ letter: String) -> (text: String, next: ShiftState) {
+        switch self {
+        case .off:      return (letter.uppercased(), .off)
+        case .shifted:  return (letter.uppercased(), .off)
+        case .capsLock: return (letter.lowercased(), .capsLock)
+        }
     }
 }
 
@@ -222,6 +314,39 @@ struct MacroDefinition: Codable, Hashable, Identifiable {
     }
 }
 
+extension MacroDefinition {
+    /// Keeps the identity of an edited macro, and its on/off state unless
+    /// a new one is given.
+    func replacing(trigger: String, expansion: String, isEnabled: Bool? = nil) -> MacroDefinition {
+        MacroDefinition(id: id, trigger: trigger, expansion: expansion,
+                        isEnabled: isEnabled ?? self.isEnabled)
+    }
+
+    private init(id: UUID, trigger: String, expansion: String, isEnabled: Bool) {
+        self.id = id
+        self.trigger = trigger
+        self.expansion = expansion
+        self.isEnabled = isEnabled
+    }
+}
+
+/// Field checks for the macro editor. Messages say what to do next.
+enum MacroValidation {
+    static func triggerError(_ trigger: String, existing: [MacroDefinition], editing id: UUID?) -> String? {
+        if trigger.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Add a trigger, such as @@."
+        }
+        if existing.contains(where: { $0.trigger == trigger && $0.id != id }) {
+            return "Another macro already uses \u{201C}\(trigger)\u{201D}. Pick a different trigger."
+        }
+        return nil
+    }
+
+    static func expansionError(_ expansion: String) -> String? {
+        expansion.isEmpty ? "Add the text this trigger should insert." : nil
+    }
+}
+
 // ─────────────────────────────────────────────
 // MARK: - User Override
 // ─────────────────────────────────────────────
@@ -232,7 +357,6 @@ struct UserOverride: Codable, Hashable, Identifiable {
     let newLabel: String?
     let newAction: KeyAction
     let newAltAction: KeyAction?
-    let newswipeUpAction: KeyAction?
     let appliesToLayouts: Set<LayoutID>
 
     init(
@@ -240,7 +364,6 @@ struct UserOverride: Codable, Hashable, Identifiable {
         newLabel: String? = nil,
         newAction: KeyAction,
         newAltAction: KeyAction? = nil,
-        newswipeUpAction: KeyAction? = nil,
         appliesToLayouts: Set<LayoutID> = []
     ) {
         self.id = UUID()
@@ -248,7 +371,6 @@ struct UserOverride: Codable, Hashable, Identifiable {
         self.newLabel = newLabel
         self.newAction = newAction
         self.newAltAction = newAltAction
-        self.newswipeUpAction = newswipeUpAction
         self.appliesToLayouts = appliesToLayouts
     }
 
@@ -349,15 +471,81 @@ extension UserConfiguration {
         }
     }
 
+    /// Loads forgivingly: a setting that can't be read falls back to its
+    /// default and an unreadable macro or override is skipped, so one bad
+    /// value can't reset everything. Whenever anything was skipped or the
+    /// data couldn't be read at all, the original is backed up first.
     static func load() -> UserConfiguration {
         guard
             let defaults = UserDefaults(suiteName: AppConstants.appGroupID),
-            let data = defaults.data(forKey: AppConstants.userConfigKey),
-            let config = try? JSONDecoder().decode(UserConfiguration.self, from: data)
+            let data = defaults.data(forKey: AppConstants.userConfigKey)
         else {
             return .default
         }
-        return config
+        let report = DecodeReport()
+        let decoder = JSONDecoder()
+        decoder.userInfo[DecodeReport.key] = report
+        let config = try? decoder.decode(UserConfiguration.self, from: data)
+        if config == nil || report.lostSomething,
+           defaults.data(forKey: AppConstants.unreadableConfigBackupKey) == nil {
+            defaults.set(data, forKey: AppConstants.unreadableConfigBackupKey)
+        }
+        return config ?? .default
+    }
+}
+
+/// Collects whether a forgiving decode had to drop anything.
+final class DecodeReport {
+    static let key = CodingUserInfoKey(rawValue: "klayboard.decodeReport")!
+    var lostSomething = false
+}
+
+extension UserConfiguration {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let report = decoder.userInfo[DecodeReport.key] as? DecodeReport
+        let base = UserConfiguration.default
+
+        /// A present key that can't be read is a loss; a missing key
+        /// (a setting added by a later version) is not.
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            guard c.contains(key) else { return fallback }
+            if let v = try? c.decode(T.self, forKey: key) { return v }
+            report?.lostSomething = true
+            return fallback
+        }
+        func items<T: Decodable>(_ key: CodingKeys) -> [T] {
+            guard c.contains(key) else { return [] }
+            guard let wrapped = try? c.decode([Lossy<T>].self, forKey: key) else {
+                report?.lostSomething = true
+                return []
+            }
+            if wrapped.contains(where: { $0.value == nil }) { report?.lostSomething = true }
+            return wrapped.compactMap(\.value)
+        }
+
+        self.init(
+            activeLayoutID: value(.activeLayoutID, base.activeLayoutID),
+            altScheme: value(.altScheme, base.altScheme),
+            rowMode: value(.rowMode, base.rowMode),
+            macros: items(.macros),
+            overrides: items(.overrides),
+            height: value(.height, base.height),
+            hapticFeedbackEnabled: value(.hapticFeedbackEnabled, base.hapticFeedbackEnabled),
+            soundFeedbackEnabled: value(.soundFeedbackEnabled, base.soundFeedbackEnabled),
+            showKeyPopups: value(.showKeyPopups, base.showKeyPopups),
+            longPressDuration: value(.longPressDuration, base.longPressDuration),
+            wideScreenSplit: value(.wideScreenSplit, base.wideScreenSplit),
+            splitGapFraction: value(.splitGapFraction, base.splitGapFraction)
+        )
+    }
+}
+
+/// One array element that decodes to nil instead of failing the array.
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws {
+        value = try? T(from: decoder)
     }
 }
 

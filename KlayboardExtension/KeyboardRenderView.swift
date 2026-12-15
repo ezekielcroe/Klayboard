@@ -9,6 +9,8 @@ final class KeyboardRenderView: UIView {
     // ── Callbacks ────────────────────────────
     var actionHandler: ((KeyAction) -> Void)?
     var longPressActionHandler: ((KeyAction) -> Void)?
+    /// Swipe up on a letter key; receives the key's letter as labelled.
+    var caseSwipeHandler: ((String) -> Void)?
     var deleteBeganHandler: (() -> Void)?
     var deleteEndedHandler: (() -> Void)?
     var cursorModeBeganHandler: (() -> Void)?
@@ -99,8 +101,8 @@ final class KeyboardRenderView: UIView {
     /// Touches that slid off their initial key. Their touch-down point does
     /// not belong to the committed key, so they are excluded from calibration.
     private var retargetedTouches: Set<UITouch> = []
-    /// Bigram context captured when each touch began.
-    private var contextByTouch: [UITouch: BigramContext] = [:]
+    /// Typing context captured when each touch began.
+    private var contextByTouch: [UITouch: TypingContext] = [:]
 
     // ── Key order (rollover) ─────────────────
     /// Press order of live touches, so rolled-over keys commit oldest first.
@@ -117,11 +119,15 @@ final class KeyboardRenderView: UIView {
     /// Supplies the text context before the cursor at touch-down.
     /// Owned by KeyboardViewController, which tracks its own insertions and
     /// re-syncs from the document proxy after edits it can't track locally.
-    var bigramContextProvider: (() -> BigramContext)?
+    var typingContextProvider: (() -> TypingContext)?
 
-    /// How strongly bigram frequency influences key targeting.
-    /// 0.0 = pure geometry. 0.35 = moderate bias. 0.6 = strong bias.
-    var bigramInfluence: CGFloat = 0.25
+    /// How strongly bigram frequency influences letter-vs-letter targeting.
+    /// 0.0 = pure geometry. Set per layout from `LanguagePriorWeights`.
+    var bigramInfluence: CGFloat = LanguagePriorWeights.prose.bigram
+
+    /// How strongly the word-end prior moves the space bar's reach into
+    /// the bottom letter row. 0.0 = geometry (undershoot) only.
+    var wordEndInfluence: CGFloat = LanguagePriorWeights.prose.wordEnd
 
     /// During touchesMoved the active key keeps the touch until the finger
     /// is this many points outside its hit cell. Prevents micro-drift flips.
@@ -348,7 +354,7 @@ final class KeyboardRenderView: UIView {
             // Any touch still down is now part of a rollover.
             for other in activeKeyByTouch.keys { overlappedTouches.insert(other) }
 
-            let context = bigramContextProvider?() ?? .none
+            let context = typingContextProvider?() ?? .none
             guard let kv = hitKeyView(for: touch, context: context) else { continue }
 
             // Track state
@@ -417,6 +423,18 @@ final class KeyboardRenderView: UIView {
                               dy < -threshold * (swipeUp == .dismissKeyboard ? dismissSwipeMultiplier : 1) {
                         // SWIPE UP — tertiary action
                         actionHandler?(swipeUp)
+                        noteAltActionCommitted(swipeUp)
+                        swipeConsumedTouches.insert(touch)
+                        cancelLongPress(for: touch)
+                        hidePopup()
+                        continue
+                    } else if let letter = kv.definition.caseSwipeLetter, dy < -threshold {
+                        // SWIPE UP on a letter — the other case (capital,
+                        // or lowercase under caps lock). No calibration
+                        // sample: the touch-down point isn't a plain tap.
+                        caseSwipeHandler?(letter)
+                        noteCharacterCommitted(sample: nil)
+                        kv.flashAlt()
                         swipeConsumedTouches.insert(touch)
                         cancelLongPress(for: touch)
                         hidePopup()
@@ -612,13 +630,13 @@ final class KeyboardRenderView: UIView {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     /// Initial hit test for touchesBegan. No hysteresis.
-    private func hitKeyView(for touch: UITouch, context: BigramContext) -> KeyView? {
+    private func hitKeyView(for touch: UITouch, context: TypingContext) -> KeyView? {
         bestKeyView(at: touch.location(in: self), currentKey: nil, context: context)
     }
 
     /// Hit test for touchesMoved. The active key keeps the touch until the
     /// finger is `hysteresisMargin` outside its cell.
-    private func hitKeyViewForMove(for touch: UITouch, currentKey: KeyView?, context: BigramContext) -> KeyView? {
+    private func hitKeyViewForMove(for touch: UITouch, currentKey: KeyView?, context: TypingContext) -> KeyView? {
         bestKeyView(at: touch.location(in: self), currentKey: currentKey, context: context)
     }
 
@@ -640,7 +658,11 @@ final class KeyboardRenderView: UIView {
     ///    0 at the shared boundary to `containmentBonus` at the band's far
     ///    edge, so the language model only matters for genuinely ambiguous
     ///    touches.
-    private func bestKeyView(at pt: CGPoint, currentKey: KeyView?, context: BigramContext) -> KeyView? {
+    ///
+    /// 3. SPACE AND RETURN. The one exception to ownership: a letter touch
+    ///    near the bottom of its cell can go to the space or return key
+    ///    directly below (see `lowerKey(claiming:below:context:)`).
+    private func bestKeyView(at pt: CGPoint, currentKey: KeyView?, context: TypingContext) -> KeyView? {
 
         // Hysteresis (touchesMoved only)
         if let current = currentKey,
@@ -664,12 +686,52 @@ final class KeyboardRenderView: UIView {
                 bestKey = kv
             }
         }
-        return bestKey
+        return lowerKey(claiming: pt, below: bestKey, context: context) ?? bestKey
+    }
+
+    /// The space or return key directly below `letter`, if it claims a
+    /// touch at `pt` that lies in `letter`'s cell. Fast typing lands short
+    /// of these keys, so they reach up into the bottom letter row: about
+    /// the visual gap when the language prior has no opinion, further when
+    /// the word has likely ended, less mid-word. See TouchModel.
+    private func lowerKey(claiming pt: CGPoint, below letter: KeyView, context: TypingContext) -> KeyView? {
+        guard case .character(let c) = letter.definition.action,
+              c.count == 1,
+              let ch = c.lowercased().first,
+              ch.isASCII, ch.isLetter else { return nil }
+
+        for kv in keyViews {
+            let cell = kv.hitRect
+            guard pt.x >= cell.minX, pt.x < cell.maxX, pt.y < cell.minY,
+                  abs(cell.minY - letter.hitRect.maxY) < 1 else { continue }
+
+            let undershoot: CGFloat
+            let languageLogOdds: CGFloat
+            switch kv.definition.action {
+            case .space:
+                undershoot = TouchModel.spaceUndershoot
+                languageLogOdds = bigramModel.spaceLogOdds(over: ch, context: context) * wordEndInfluence
+            case .returnKey:
+                undershoot = TouchModel.returnUndershoot
+                languageLogOdds = 0
+            default:
+                continue
+            }
+
+            let wins = touchModel.lowerKeyWins(
+                touchY: pt.y,
+                letterCenterY: letter.frame.midY, letterHeight: letter.frame.height,
+                lowerCenterY: kv.frame.midY, lowerCellTop: cell.minY,
+                undershoot: undershoot, languageLogOdds: languageLogOdds,
+                scale: scale)
+            return wins ? kv : nil
+        }
+        return nil
     }
 
     /// Gaussian log-probability of the point for this key, plus the bigram
     /// weight of the key's letter given the preceding text.
-    private func characterScore(for kv: KeyView, at pt: CGPoint, context: BigramContext) -> CGFloat {
+    private func characterScore(for kv: KeyView, at pt: CGPoint, context: TypingContext) -> CGFloat {
         var score = touchModel.logProbability(
             touchPoint: pt,
             keyCenter: CGPoint(x: kv.frame.midX, y: kv.frame.midY),
@@ -680,7 +742,7 @@ final class KeyboardRenderView: UIView {
            case .character(let c) = kv.definition.action,
            c.count == 1,
            let next = c.lowercased().first {
-            score += bigramModel.weight(context: context, next: next) * bigramInfluence
+            score += bigramModel.weight(context: context.previous, next: next) * bigramInfluence
         }
         return score
     }
@@ -802,7 +864,7 @@ final class KeyboardRenderView: UIView {
 
         // Visual cue: dim everything but the spacebar (both halves of a
         // split spacebar).
-        UIView.animate(withDuration: 0.15) {
+        UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) {
             for kv in self.keyViews where kv !== spacebar && kv.definition.action != .space {
                 kv.alpha = 0.35
             }
@@ -830,7 +892,7 @@ final class KeyboardRenderView: UIView {
         cursorModeAccumulator.removeValue(forKey: touch)
 
         if cursorModeTouches.isEmpty {
-            UIView.animate(withDuration: 0.15) {
+            UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseIn) {
                 for kv in self.keyViews { kv.alpha = 1.0 }
             }
         }
@@ -889,297 +951,4 @@ final class KeyboardRenderView: UIView {
         popupView?.removeFromSuperview()
         popupView = nil
     }
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// MARK: - VariantPickerView
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-/// Horizontal slide-to-select accent picker shown above a key on long-press.
-/// Selection is driven purely by the touch's x-coordinate in the keyboard's
-/// coordinate space, so the finger can stay down on the key row (system
-/// keyboard behavior) rather than having to travel up into the popup.
-final class VariantPickerView: UIView {
-
-    private let variants: [String]
-    private var cells: [UILabel] = []
-    private var selectedIndex: Int = 0
-
-    private let cellWidth: CGFloat
-    private let cellHeight: CGFloat = 42
-    private let inset: CGFloat = 4
-
-    var selectedVariant: String { variants[selectedIndex] }
-
-    init(keyView: KeyView, variants: [String], containerBounds: CGRect) {
-        self.variants = variants
-
-        // Preferred cell width is 34pt; shrink uniformly if the full set
-        // would overflow the keyboard width (floor 24pt keeps cells tappable).
-        let preferred: CGFloat = 34
-        let available = containerBounds.width - 8 - 8 // side margins + insets
-        let fitted = available / CGFloat(max(variants.count, 1))
-        self.cellWidth = max(24, min(preferred, fitted))
-
-        let width = cellWidth * CGFloat(variants.count) + inset * 2
-        let height = cellHeight + inset * 2
-
-        var originX = keyView.frame.midX - width / 2
-        originX = max(4, min(originX, containerBounds.width - width - 4))
-        let originY = max(keyView.frame.minY - height - 6, 0)
-
-        super.init(frame: CGRect(x: originX, y: originY, width: width, height: height))
-
-        // Must not receive touches: if another finger lands on the picker,
-        // its touch would be owned by this view and lost when it is removed.
-        isUserInteractionEnabled = false
-        backgroundColor = UIColor.systemBackground
-        layer.cornerRadius = 10
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 5
-        layer.shadowOffset = CGSize(width: 0, height: 2)
-
-        for (i, v) in variants.enumerated() {
-            let lbl = UILabel(frame: CGRect(
-                x: inset + CGFloat(i) * cellWidth,
-                y: inset,
-                width: cellWidth,
-                height: cellHeight
-            ))
-            lbl.text = v
-            lbl.textAlignment = .center
-            lbl.font = UIFont.systemFont(ofSize: 22, weight: .regular)
-            lbl.layer.cornerRadius = 6
-            lbl.layer.masksToBounds = true
-            addSubview(lbl)
-            cells.append(lbl)
-        }
-
-        select(0)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// `pt` is in the SUPERVIEW's (keyboard's) coordinate space.
-    /// Only the x-coordinate matters; the finger may remain on the key row.
-    func updateSelection(forTouchAt pt: CGPoint) {
-        let localX = pt.x - frame.minX - inset
-        let idx = Int(floor(localX / cellWidth))
-        select(max(0, min(variants.count - 1, idx)))
-    }
-
-    private func select(_ index: Int) {
-        selectedIndex = index
-        styleCells()
-    }
-
-    private func styleCells() {
-        for (i, cell) in cells.enumerated() {
-            if i == selectedIndex {
-                cell.backgroundColor = UIColor.systemBlue
-                cell.textColor = .white
-            } else {
-                cell.backgroundColor = .clear
-                cell.textColor = .label
-            }
-        }
-    }
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// MARK: - KeyView
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-/// Lightweight view for a single key. Uses CALayer for rendering.
-final class KeyView: UIView {
-
-    let definition: KeyDefinition
-    /// Gap-filled touch target, in the keyboard's coordinate space.
-    /// Set by KeyboardRenderView.layoutKeys().
-    var hitRect: CGRect = .zero
-    private let label = UILabel()
-    private let altLabel = UILabel()
-    private var currentShiftState: ShiftState
-
-    init(definition: KeyDefinition, shiftState: ShiftState) {
-        self.definition = definition
-        self.currentShiftState = shiftState
-        super.init(frame: .zero)
-        setupAppearance()
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func updateShiftState(_ newState: ShiftState) {
-        guard newState != currentShiftState else { return }
-        currentShiftState = newState
-        updateLabelContent()
-    }
-
-    private func setupAppearance() {
-        layer.cornerRadius = 5
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowOpacity = 0.15
-        layer.shadowRadius = 0.5
-        layer.masksToBounds = false
-
-        applyStyle(definition.style, highlighted: false)
-
-        label.textAlignment = .center
-        label.adjustsFontSizeToFitWidth = true
-        label.minimumScaleFactor = 0.5
-        label.baselineAdjustment = .alignCenters
-        addSubview(label)
-
-        updateLabelContent()
-
-        if let alt = definition.altAction, case .character(let c) = alt {
-            altLabel.text = c
-            altLabel.font = UIFont.systemFont(ofSize: 10, weight: .regular)
-            altLabel.textColor = UIColor.secondaryLabel
-            altLabel.textAlignment = .right
-            addSubview(altLabel)
-        }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        label.frame = bounds.insetBy(dx: 2, dy: 2)
-        altLabel.frame = CGRect(
-            x: bounds.width - 14, y: 2,
-            width: 12, height: 12
-        )
-    }
-
-    private func updateLabelContent() {
-        let text = definition.label
-
-        if text.hasPrefix("sf:") {
-            let symbolName = resolveSymbolName(String(text.dropFirst(3)))
-            let pointSize: CGFloat = definition.style == .utility ? 14 : 18
-            let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
-            if let img = UIImage(systemName: symbolName, withConfiguration: config) {
-                let attachment = NSTextAttachment()
-                attachment.image = img.withTintColor(label.textColor ?? .label, renderingMode: .alwaysOriginal)
-                label.attributedText = NSAttributedString(attachment: attachment)
-            } else {
-                label.font = UIFont.systemFont(ofSize: pointSize)
-                label.text = symbolName
-            }
-            return
-        }
-
-        let displayText: String
-        switch currentShiftState {
-        case .off:
-            displayText = text
-        case .shifted, .capsLock:
-            if case .character = definition.action {
-                displayText = text.uppercased()
-            } else {
-                displayText = text
-            }
-        }
-        let fontSize: CGFloat = definition.style == .utility ? 13 : 20
-        label.font = UIFont.systemFont(ofSize: fontSize, weight: .regular)
-        label.text = displayText
-    }
-
-    private func resolveSymbolName(_ baseName: String) -> String {
-        guard definition.action == .shift else { return baseName }
-        switch currentShiftState {
-        case .off:      return "shift"
-        case .shifted:  return "shift.fill"
-        case .capsLock: return "capslock.fill"
-        }
-    }
-
-    func setHighlighted(_ highlighted: Bool) {
-        applyStyle(definition.style, highlighted: highlighted)
-    }
-
-    func flashAlt() {
-        UIView.animate(withDuration: 0.08, animations: {
-            self.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.3)
-        }, completion: { _ in
-            self.applyStyle(self.definition.style, highlighted: false)
-        })
-    }
-
-    private func applyStyle(_ style: KeyStyle, highlighted: Bool) {
-        let isDark = traitCollection.userInterfaceStyle == .dark
-
-        if highlighted {
-            backgroundColor = UIColor.systemBlue.withAlphaComponent(0.4)
-            label.textColor = .white
-            return
-        }
-
-        switch style {
-        case .standard:
-            backgroundColor = isDark ? UIColor(white: 0.35, alpha: 1) : .white
-            label.textColor = isDark ? .white : .black
-        case .modifier:
-            backgroundColor = isDark ? UIColor(white: 0.22, alpha: 1) : UIColor(white: 0.72, alpha: 1)
-            label.textColor = isDark ? .white : .black
-        case .utility:
-            backgroundColor = isDark ? UIColor(white: 0.18, alpha: 1) : UIColor(white: 0.82, alpha: 1)
-            label.textColor = UIColor.systemBlue
-        case .spacebar:
-            backgroundColor = isDark ? UIColor(white: 0.35, alpha: 1) : .white
-            label.textColor = isDark ? .white : .black
-        }
-    }
-
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-        super.traitCollectionDidChange(previous)
-        applyStyle(definition.style, highlighted: false)
-        updateLabelContent()
-    }
-}
-
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// MARK: - Key Popup View (magnified preview)
-// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-final class KeyPopupView: UIView {
-    init(keyView: KeyView, shiftState: ShiftState) {
-        super.init(frame: .zero)
-
-        let popW: CGFloat = max(keyView.frame.width + 12, 44)
-        let popH: CGFloat = 56
-        let originX = keyView.frame.midX - popW / 2
-        let originY = keyView.frame.minY - popH - 4
-
-        frame = CGRect(x: originX, y: max(originY, 0), width: popW, height: popH)
-        // Must not receive touches. The popup covers the row above the
-        // pressed key; during two-thumb typing the other thumb lands on it,
-        // and when the popup is removed that touch's touchesEnded never
-        // reaches KeyboardRenderView — the keystroke is dropped, the key
-        // stays highlighted, and per-touch state (timers, pickers) leaks.
-        isUserInteractionEnabled = false
-        backgroundColor = UIColor.systemBackground
-        layer.cornerRadius = 8
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.25
-        layer.shadowRadius = 4
-        layer.shadowOffset = CGSize(width: 0, height: 2)
-
-        let lbl = UILabel(frame: bounds)
-        lbl.textAlignment = .center
-        lbl.font = UIFont.systemFont(ofSize: 28, weight: .light)
-
-        let text = keyView.definition.label
-        if !text.hasPrefix("sf:") {
-            switch shiftState {
-            case .off: lbl.text = text
-            case .shifted, .capsLock: lbl.text = text.uppercased()
-            }
-        }
-        addSubview(lbl)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
 }

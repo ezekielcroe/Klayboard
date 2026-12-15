@@ -30,6 +30,7 @@ let package = Package(
                 "KlayboardExtension/MacroEngine.swift",
                 "KlayboardExtension/SplitLayout.swift",
                 "KlayboardExtension/TouchModel.swift",
+                "KlayboardExtension/WordEndTable.swift",
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

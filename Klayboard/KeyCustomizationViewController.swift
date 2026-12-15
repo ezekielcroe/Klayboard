@@ -73,6 +73,12 @@ final class KeyCustomizationViewController: UIViewController {
         layoutMiniKeyboard()
     }
 
+    /// Going back keeps the edit in progress, as switching keys does.
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isMovingFromParent { savePendingEdit() }
+    }
+
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MARK: - Data
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -191,9 +197,10 @@ final class KeyCustomizationViewController: UIViewController {
         primaryField.translatesAutoresizingMaskIntoConstraints = false
         detailPanel.addSubview(primaryField)
         primaryField.addTarget(self, action: #selector(primaryFieldEdited), for: .editingChanged)
+        primaryField.addTarget(self, action: #selector(primaryFieldLeft), for: .editingDidEnd)
 
         primaryErrorLabel.font = .systemFont(ofSize: 13, weight: .regular)
-        primaryErrorLabel.textColor = .systemRed
+        primaryErrorLabel.textColor = .destructiveText
         primaryErrorLabel.numberOfLines = 0
         primaryErrorLabel.translatesAutoresizingMaskIntoConstraints = false
         detailPanel.addSubview(primaryErrorLabel)
@@ -214,7 +221,7 @@ final class KeyCustomizationViewController: UIViewController {
         // Buttons
         applyButton.setTitle("Save Key", for: .normal)
         applyButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        applyButton.backgroundColor = .systemBlue
+        applyButton.backgroundColor = .tintColor
         applyButton.setTitleColor(.white, for: .normal)
         applyButton.layer.cornerRadius = 8
         applyButton.translatesAutoresizingMaskIntoConstraints = false
@@ -223,7 +230,7 @@ final class KeyCustomizationViewController: UIViewController {
 
         clearButton.setTitle("Reset to Default", for: .normal)
         clearButton.titleLabel?.font = .systemFont(ofSize: 14, weight: .regular)
-        clearButton.setTitleColor(.systemRed, for: .normal)
+        clearButton.setTitleColor(.destructiveText, for: .normal)
         clearButton.translatesAutoresizingMaskIntoConstraints = false
         clearButton.addTarget(self, action: #selector(clearOverride), for: .touchUpInside)
         detailPanel.addSubview(clearButton)
@@ -329,6 +336,9 @@ final class KeyCustomizationViewController: UIViewController {
             return
         }
 
+        // Switching keys keeps the edit in progress (one step, no prompt).
+        savePendingEdit()
+
         selectedKeyID = keyID
 
         // Update selection highlight
@@ -370,7 +380,8 @@ final class KeyCustomizationViewController: UIViewController {
         }
 
         detailPanel.isHidden = false
-        infoLabel.text = "Editing key:"
+        let shown = effective.label.hasPrefix("sf:") ? effective.accessibilityName : effective.label
+        infoLabel.text = "Editing the \u{201C}\(shown)\u{201D} key. Changes save when you tap another key."
 
         let hasOv = hasOverride(for: keyID)
         let displayLabel = effective.label.hasPrefix("sf:") ? keyID : effective.label
@@ -381,7 +392,7 @@ final class KeyCustomizationViewController: UIViewController {
         if hasOv {
             title.append(NSAttributedString(
                 string: "   Customized",
-                attributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: UIColor.systemBlue]
+                attributes: [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: UIColor.tintColor]
             ))
         }
         selectedKeyLabel.attributedText = title
@@ -401,15 +412,39 @@ final class KeyCustomizationViewController: UIViewController {
 
     @objc private func applyOverride() {
         guard let keyID = selectedKeyID else { return }
-
-        let primaryChar = primaryField.text.flatMap { $0.isEmpty ? nil : String($0.prefix(1)) }
-        let longPressChar = longPressField.text.flatMap { $0.isEmpty ? nil : String($0.prefix(1)) }
-
-        guard let primary = primaryChar, !primary.isEmpty else {
+        guard let primary = Self.firstCharacter(primaryField.text) else {
             primaryErrorLabel.text = "Enter the character this key should type."
             return
         }
+        storeOverride(for: keyID, primary: primary, longPress: Self.firstCharacter(longPressField.text))
+        saveAndRefresh()
+        showBriefConfirmation()
+    }
 
+    /// Saves the fields if they differ from the selected key's current
+    /// characters. An empty primary field has nothing valid to save, so
+    /// the key stays as it was.
+    private func savePendingEdit() {
+        guard let keyID = selectedKeyID,
+              let current = effectiveDefinition(for: keyID),
+              let primary = Self.firstCharacter(primaryField.text) else { return }
+        let longPress = Self.firstCharacter(longPressField.text)
+        guard primary != characterFrom(current.action)
+                || longPress != characterFrom(current.altAction) else { return }
+        storeOverride(for: keyID, primary: primary, longPress: longPress)
+        saveAndRefresh()
+        UIAccessibility.post(notification: .announcement,
+                             argument: "Saved the \u{201C}\(primary)\u{201D} key.")
+    }
+
+    private static func firstCharacter(_ text: String?) -> String? {
+        guard let first = text?.first else { return nil }
+        return String(first)
+    }
+
+    /// Replaces this key's override on the layout; no override at all when
+    /// the characters match the layout's own.
+    private func storeOverride(for keyID: String, primary: String, longPress longPressChar: String?) {
         // Remove any existing override for this key+layout
         config.overrides.removeAll { $0.targets(keyID, in: layoutID) }
 
@@ -433,9 +468,6 @@ final class KeyCustomizationViewController: UIViewController {
             )
             config.overrides.append(override)
         }
-
-        saveAndRefresh()
-        showBriefConfirmation()
     }
 
     @objc private func clearOverride() {
@@ -447,13 +479,19 @@ final class KeyCustomizationViewController: UIViewController {
     }
 
     @objc private func resetAllOverrides() {
+        let count = config.overrides.filter { $0.applies(to: layoutID) }.count
         let alert = UIAlertController(
-            title: "Reset All Customizations",
-            message: "This will remove all key overrides for the \(layout.displayName) layout. This can't be undone.",
+            title: "Reset all custom keys on \(layout.displayName)?",
+            message: count == 0
+                ? "No keys on this layout are customized."
+                : (count == 1
+                    ? "Removes 1 custom key, returning it to the \(layout.displayName) default. This can't be undone."
+                    : "Removes \(count) custom keys, returning them to the \(layout.displayName) defaults. This can't be undone."),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Reset All", style: .destructive) { [weak self] _ in
+        guard count > 0 else { present(alert, animated: true); return }
+        alert.addAction(UIAlertAction(title: "Reset Keys", style: .destructive) { [weak self] _ in
             guard let self = self else { return }
             self.config.overrides.removeAll { $0.applies(to: self.layoutID) }
             self.saveAndRefresh()
@@ -483,17 +521,24 @@ final class KeyCustomizationViewController: UIViewController {
         primaryErrorLabel.text = nil
     }
 
+    /// First blur: an empty primary character is shown as an error now,
+    /// not only when Save Key is tapped.
+    @objc private func primaryFieldLeft() {
+        guard selectedKeyID != nil, (primaryField.text ?? "").isEmpty else { return }
+        primaryErrorLabel.text = "Enter the character this key should type."
+    }
+
     private func showBriefConfirmation() {
         let checkmark = UILabel()
         checkmark.text = "✓"
-        checkmark.font = .systemFont(ofSize: 40, weight: .bold)
+        checkmark.font = .systemFont(ofSize: 40, weight: .semibold)
         checkmark.textColor = .systemGreen
         checkmark.sizeToFit()
         checkmark.center = CGPoint(x: applyButton.bounds.midX, y: applyButton.bounds.midY)
         applyButton.addSubview(checkmark)
         checkmark.alpha = 0
-        UIView.animate(withDuration: 0.15, animations: { checkmark.alpha = 1 }) { _ in
-            UIView.animate(withDuration: 0.3, delay: 0.4, options: [], animations: {
+        UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut, animations: { checkmark.alpha = 1 }) { _ in
+            UIView.animate(withDuration: 0.3, delay: 0.4, options: .curveEaseIn, animations: {
                 checkmark.alpha = 0
             }) { _ in
                 checkmark.removeFromSuperview()
@@ -524,6 +569,10 @@ final class MiniKeyView: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 
     private func setupAppearance(hasOverride: Bool) {
+        isAccessibilityElement = true
+        accessibilityLabel = definition.accessibilityName
+        accessibilityValue = hasOverride ? "customized" : nil
+        accessibilityTraits = .button
         layer.cornerRadius = 4
         layer.borderWidth = 1
         layer.borderColor = UIColor.separator.cgColor
@@ -546,7 +595,7 @@ final class MiniKeyView: UIControl {
                 label.attributedText = NSAttributedString(attachment: attachment)
             } else {
                 label.text = symbolName
-                label.font = .systemFont(ofSize: 10)
+                label.font = .systemFont(ofSize: 12)
             }
         } else {
             label.text = text
@@ -563,7 +612,7 @@ final class MiniKeyView: UIControl {
 
         // Override indicator (blue dot in top-left corner)
         if hasOverride {
-            overrideDot.backgroundColor = .systemBlue
+            overrideDot.backgroundColor = .tintColor
             overrideDot.layer.cornerRadius = 3
             overrideDot.frame = CGRect(x: 0, y: 0, width: 6, height: 6)
             addSubview(overrideDot)
@@ -579,10 +628,11 @@ final class MiniKeyView: UIControl {
 
     func updateSelection(isSelected: Bool) {
         isSelectedKey = isSelected
+        accessibilityTraits = isSelected ? [.button, .selected] : .button
         if isSelected {
-            layer.borderColor = UIColor.systemBlue.cgColor
+            layer.borderColor = tintColor.cgColor
             layer.borderWidth = 2.5
-            backgroundColor = UIColor.systemBlue.withAlphaComponent(0.12)
+            backgroundColor = tintColor.withAlphaComponent(0.12)
         } else {
             layer.borderColor = UIColor.separator.cgColor
             layer.borderWidth = 1

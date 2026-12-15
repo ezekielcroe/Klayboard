@@ -13,6 +13,7 @@
 // Size: ~5KB compiled. Zero network access. Zero runtime allocation.
 
 import CoreGraphics
+import Foundation
 
 /// What precedes the cursor, as far as key targeting is concerned.
 enum BigramContext: Equatable {
@@ -43,6 +44,107 @@ enum BigramContext: Equatable {
     }
 }
 
+/// What precedes the cursor, as far as ending a word is concerned.
+enum WordEndContext: Equatable {
+    /// Digits, symbols, apostrophes, unknown: no opinion.
+    case unknown
+    /// Start of field, or after whitespace. A space here is rare (the
+    /// double-space full stop), so it gets a small probability.
+    case wordStart
+    /// After . , ; : ! ? or ). A space is very likely next.
+    case afterPunctuation
+    /// Inside a word. `length` is the number of letters typed so far,
+    /// capped at 3; `lastTwo` holds the last one or two letters, lowercased.
+    case word(lastTwo: String, length: Int)
+
+    /// Classifies the text before the cursor. `text` is a short tail of it;
+    /// `reachesFieldStart` says whether `text` is everything before the
+    /// cursor, so a word filling `text` is known to start there.
+    init(textBefore text: String, reachesFieldStart: Bool) {
+        guard let last = text.last else {
+            self = reachesFieldStart ? .wordStart : .unknown
+            return
+        }
+        if last.isWhitespace || last.isNewline { self = .wordStart; return }
+        if Self.closingPunctuation.contains(last) { self = .afterPunctuation; return }
+
+        var letters: [Character] = []
+        var sawBoundary = false
+        for c in text.reversed() {
+            guard let lower = Self.asciiLetter(c) else {
+                // Letters after an apostrophe are a contraction's tail
+                // ("n't", "'s"), which the table doesn't model.
+                if Self.apostrophes.contains(c) { self = .unknown; return }
+                sawBoundary = true
+                break
+            }
+            letters.insert(lower, at: 0)
+            if letters.count == 3 { break }
+        }
+        guard !letters.isEmpty else { self = .unknown; return }
+        // Fewer than three letters is a word length only if something
+        // (a boundary, or the field start) is known to precede them.
+        guard letters.count == 3 || sawBoundary || reachesFieldStart else {
+            self = .unknown
+            return
+        }
+        self = .word(lastTwo: String(letters.suffix(2)), length: letters.count)
+    }
+
+    private static let closingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?", ")"]
+    private static let apostrophes: Set<Character> = ["'", "\u{2019}"]
+
+    private static func asciiLetter(_ c: Character) -> Character? {
+        guard c.unicodeScalars.count == 1, let s = c.unicodeScalars.first else { return nil }
+        switch s.value {
+        case 97...122: return c
+        case 65...90:  return Character(UnicodeScalar(s.value + 32)!)
+        default:       return nil
+        }
+    }
+}
+
+/// Everything the language priors read at touch-down.
+struct TypingContext: Equatable {
+    var previous: BigramContext
+    var wordEnd: WordEndContext
+
+    static let none = TypingContext(previous: .none, wordEnd: .unknown)
+
+    init(previous: BigramContext, wordEnd: WordEndContext) {
+        self.previous = previous
+        self.wordEnd = wordEnd
+    }
+
+    init(textBefore text: String, reachesFieldStart: Bool) {
+        let previous: BigramContext
+        if let last = text.last {
+            previous = BigramContext(previous: last)
+        } else {
+            previous = reachesFieldStart ? .wordStart : .none
+        }
+        self.init(previous: previous,
+                  wordEnd: WordEndContext(textBefore: text, reachesFieldStart: reachesFieldStart))
+    }
+}
+
+/// How strongly the language priors steer key targeting. Each layout
+/// picks a set: identifiers and symbols in code break English statistics,
+/// so the coding layout leans on geometry.
+struct LanguagePriorWeights: Equatable {
+    /// Letter-vs-letter bigram weight.
+    var bigram: CGFloat
+    /// Word-end weight for the space bar's reach into the letters.
+    var wordEnd: CGFloat
+
+    static let prose = LanguagePriorWeights(bigram: 0.25, wordEnd: 0.6)
+    static let code = LanguagePriorWeights(bigram: 0.1, wordEnd: 0)
+
+    static func `for`(_ layout: LayoutID) -> LanguagePriorWeights {
+        layout == .coding ? .code : .prose
+    }
+}
+
 struct BigramModel {
 
     /// Returns the log-probability weight that `next` follows the given context.
@@ -65,6 +167,64 @@ struct BigramModel {
     /// Returns 0.0 (neutral / no influence) for any non-lowercase-letter character.
     func weight(prev: Character, next: Character) -> CGFloat {
         weight(context: .letter(prev), next: next)
+    }
+
+    // ── Word end ─────────────────────────────
+
+    /// P(after a space, the next keystroke is another space). Small, so a
+    /// space can't reach into the letters there, but not zero: the
+    /// double-space full stop uses it.
+    static let spaceAfterSpace: CGFloat = 0.02
+    /// P(after closing punctuation, the next keystroke is a space).
+    static let spaceAfterPunctuation: CGFloat = 0.9
+
+    /// P(the next keystroke is a space), or nil when the context gives no
+    /// opinion.
+    static func wordEndProbability(_ context: WordEndContext) -> CGFloat? {
+        switch context {
+        case .unknown:
+            return nil
+        case .wordStart:
+            return spaceAfterSpace
+        case .afterPunctuation:
+            return spaceAfterPunctuation
+        case .word(let lastTwo, let length):
+            let idx = lastTwo.compactMap(letterIndex)
+            switch (length, idx.count) {
+            case (1, 1):    return WordEndTable.length1[idx[0]]
+            case (2, 2):    return WordEndTable.length2[idx[0]][idx[1]]
+            case (3..., 2): return WordEndTable.length3Plus[idx[0]][idx[1]]
+            default:        return nil
+            }
+        }
+    }
+
+    /// Log-odds that the next keystroke is a space rather than `letter`:
+    /// log P(space) − log P(letter), where P(letter) = P(word continues) ×
+    /// P(letter | previous letter). 0 when the context gives no opinion.
+    func spaceLogOdds(over letter: Character, context: TypingContext) -> CGFloat {
+        guard let pEnd = Self.wordEndProbability(context.wordEnd),
+              let li = Self.letterIndex(letter) else { return 0 }
+        let letterIfContinuing: CGFloat
+        switch context.previous {
+        case .none:
+            letterIfContinuing = -log(26)
+        case .wordStart:
+            letterIfContinuing = Self.wordStartLogFreqs[li] - Self.wordStartLogSum
+        case .letter(let prev):
+            guard let pi = Self.letterIndex(prev) else { return 0 }
+            letterIfContinuing = Self.logFreqs[pi][li] - Self.rowLogSums[pi]
+        }
+        return log(pEnd) - (log(1 - pEnd) + letterIfContinuing)
+    }
+
+    // The tables are approximate and their rows don't sum to 1; these
+    // normalise them when a letter is compared with a space.
+    private static let rowLogSums: [CGFloat] = logFreqs.map(logSumExp)
+    private static let wordStartLogSum: CGFloat = logSumExp(wordStartLogFreqs)
+
+    private static func logSumExp(_ values: [CGFloat]) -> CGFloat {
+        log(values.reduce(0) { $0 + exp($1) })
     }
 
     /// log(P(first letter of a word = x)), English word-initial letter

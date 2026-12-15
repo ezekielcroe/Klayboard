@@ -34,6 +34,12 @@ final class KeyboardViewController: UIInputViewController {
     private var contextBuffer: String = ""
     private var contextNeedsResync = true
     private static let contextBufferLength = 4
+    /// Whether `contextBuffer` holds everything before the cursor, so a
+    /// word that fills it is known to start at the field start.
+    private var contextReachesFieldStart = false
+    /// The word-end prior needs up to three letters of the current word;
+    /// a shorter buffer that doesn't reach the field start is re-synced.
+    private static let minimumContextLength = 3
 
     // ── Engines ────────────────────────────────
     private let macroEngine = MacroEngine()
@@ -155,6 +161,9 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.longPressActionHandler = { [weak self] action in
             self?.handleAction(action)
         }
+        keyboardView.caseSwipeHandler = { [weak self] letter in
+            self?.handleCaseSwipe(letter)
+        }
         keyboardView.deleteBeganHandler = { [weak self] in
             self?.startDeleteRepeat()
         }
@@ -172,8 +181,8 @@ final class KeyboardViewController: UIInputViewController {
             self?.resetInsertTracking()
             self?.macroEngine.resetBuffer()
         }
-        keyboardView.bigramContextProvider = { [weak self] in
-            self?.currentBigramContext() ?? .none
+        keyboardView.typingContextProvider = { [weak self] in
+            self?.currentTypingContext() ?? .none
         }
         view.addSubview(keyboardView)
 
@@ -208,6 +217,9 @@ final class KeyboardViewController: UIInputViewController {
         )
 
         keyboardView.longPressDuration = config.longPressDuration
+        let priors = LanguagePriorWeights.for(config.activeLayoutID)
+        keyboardView.bigramInfluence = priors.bigram
+        keyboardView.wordEndInfluence = priors.wordEnd
         keyboardView.splitOnWideScreens = config.splitsOnWideScreens
         keyboardView.splitGap = CGFloat(config.splitGap)
 
@@ -283,29 +295,8 @@ final class KeyboardViewController: UIInputViewController {
 
         // ── Basic input ──────────────────────────
         case .character(let c):
-            let previousShiftState = shiftState
-
-            let output: String
-            switch shiftState {
-            case .off:      output = c
-            case .shifted:  output = c.uppercased(); shiftState = .off
-            case .capsLock: output = c.uppercased()
-            }
-
-            textDocumentProxy.insertText(output)
-            trackInserted(output)
-            appendContext(output)
-
-            // 1. Feed the local macro engine
-            macroEngine.feedKeystroke(output)
-            if macroEngine.checkTriggerLocally(proxy: textDocumentProxy) {
-                invalidateTextContext()
-            }
-
-            // 3. THE UI FIX: Only update the view if the shift state actually dropped!
-            if shiftState != previousShiftState {
-                updateKeyboardView()
-            }
+            let (text, next) = shiftState.tap(c)
+            insertTyped(text, shiftAfter: next)
 
         case .space:
             let now = Date().timeIntervalSince1970
@@ -476,20 +467,6 @@ final class KeyboardViewController: UIInputViewController {
                 }
             }
 
-        case .cut:
-            if let text = textDocumentProxy.selectedText, !text.isEmpty {
-                let mayBeTruncated = text.count >= 80
-                UIPasteboard.general.string = text
-                textDocumentProxy.deleteBackward()
-                resetInsertTracking()
-                macroEngine.resetBuffer()
-                if mayBeTruncated {
-                    showToast("Cut. Long text may be cut off — use system Cut.", warning: true)
-                } else {
-                    showToast("Cut")
-                }
-            }
-
         case .paste:
             if let text = UIPasteboard.general.string {
                 insertLongText(text)
@@ -522,6 +499,35 @@ final class KeyboardViewController: UIInputViewController {
 
     // ── Double-space tracking ────────────────────
 
+    /// Swipe up on a letter key: a capital, or lowercase under caps lock.
+    private func handleCaseSwipe(_ letter: String) {
+        playHaptic()
+        playSound(for: .character(letter))
+        let (text, next) = shiftState.swipeUp(letter)
+        insertTyped(text, shiftAfter: next)
+    }
+
+    /// Inserts typed text, feeds the macro engine and applies the shift
+    /// state the keystroke leaves behind. The key labels are only refreshed
+    /// when that state changes.
+    private func insertTyped(_ text: String, shiftAfter next: ShiftState) {
+        let previousShiftState = shiftState
+        shiftState = next
+
+        textDocumentProxy.insertText(text)
+        trackInserted(text)
+        appendContext(text)
+
+        macroEngine.feedKeystroke(text)
+        if macroEngine.checkTriggerLocally(proxy: textDocumentProxy) {
+            invalidateTextContext()
+        }
+
+        if shiftState != previousShiftState {
+            updateKeyboardView()
+        }
+    }
+
     private func trackInserted(_ text: String) {
         for char in text {
             secondLastInsertedChar = lastInsertedChar
@@ -541,6 +547,7 @@ final class KeyboardViewController: UIInputViewController {
         contextBuffer.append(text)
         if contextBuffer.count > Self.contextBufferLength {
             contextBuffer = String(contextBuffer.suffix(Self.contextBufferLength))
+            contextReachesFieldStart = false
         }
     }
 
@@ -551,12 +558,11 @@ final class KeyboardViewController: UIInputViewController {
     /// out of text that is no longer there and delete the wrong text.
     private func noteDeletedOneCharacter() {
         macroEngine.handleBackspace()
-        if contextBuffer.isEmpty {
+        if !contextBuffer.isEmpty { contextBuffer.removeLast() }
+        // A short buffer no longer says what precedes the cursor, unless it
+        // already holds everything back to the field start.
+        if contextBuffer.count < Self.minimumContextLength && !contextReachesFieldStart {
             contextNeedsResync = true
-        } else {
-            contextBuffer.removeLast()
-            // Emptied a short buffer: we no longer know what precedes the cursor.
-            if contextBuffer.isEmpty { contextNeedsResync = true }
         }
         keyboardView.calibrationCharacterDeleted()
     }
@@ -572,13 +578,14 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// Called by the render view at touch-down.
-    private func currentBigramContext() -> BigramContext {
+    private func currentTypingContext() -> TypingContext {
         if contextNeedsResync {
             let before = textDocumentProxy.documentContextBeforeInput ?? ""
             contextBuffer = String(before.suffix(Self.contextBufferLength))
+            contextReachesFieldStart = before.count <= Self.contextBufferLength
             contextNeedsResync = false
         }
-        return BigramContext(previous: contextBuffer.last)
+        return TypingContext(textBefore: contextBuffer, reachesFieldStart: contextReachesFieldStart)
     }
 
     /// textDidChange / selectionDidChange fire for external edits and cursor
@@ -635,7 +642,7 @@ final class KeyboardViewController: UIInputViewController {
         guard clipboardHistoryView == nil else { return }
 
         clipboardHistory.pollClipboard()
-        let cv = ClipboardHistoryView(items: clipboardHistory.recentItems)
+        let cv = ClipboardHistoryView(items: clipboardHistory.recentItems, hasFullAccess: hasFullAccess)
         cv.delegate = self
         cv.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cv)
@@ -679,8 +686,10 @@ final class KeyboardViewController: UIInputViewController {
 
         let label = UILabel()
         label.text = message
-        label.font = UIFont.systemFont(ofSize: 12, weight: .medium)
-        label.textColor = warning ? .white : .label
+        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
+        // Black on orange keeps warning text readable (white on orange is
+        // well under 4.5:1).
+        label.textColor = warning ? .black : .label
         label.backgroundColor = warning
             ? UIColor.systemOrange.withAlphaComponent(0.92)
             : UIColor.secondarySystemBackground.withAlphaComponent(0.95)
@@ -703,30 +712,21 @@ final class KeyboardViewController: UIInputViewController {
 
         toastLabel = label
 
-        // Fade in
+        // Fade in, and read it out for VoiceOver.
         label.alpha = 0
-        UIView.animate(withDuration: 0.15) { label.alpha = 1 }
+        UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) { label.alpha = 1 }
+        UIAccessibility.post(notification: .announcement, argument: message)
 
         // Auto-dismiss
         let duration: TimeInterval = warning ? 3.0 : 1.2
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard self?.toastLabel === label else { return }
-            UIView.animate(withDuration: 0.25, animations: { label.alpha = 0 }) { _ in
+            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseIn, animations: { label.alpha = 0 }) { _ in
                 label.removeFromSuperview()
                 if self?.toastLabel === label { self?.toastLabel = nil }
             }
         }
     }
-}
-
-// ─────────────────────────────────────────────
-// MARK: - Shift State
-// ─────────────────────────────────────────────
-
-enum ShiftState: Equatable {
-    case off
-    case shifted
-    case capsLock
 }
 
 // ─────────────────────────────────────────────
