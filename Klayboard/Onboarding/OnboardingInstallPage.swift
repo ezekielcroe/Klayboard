@@ -12,6 +12,9 @@ final class InstallPage: UIViewController {
     weak var delegate: OnboardingPageDelegate?
     private let statusLabel = UILabel()
     private let continueButton = makePrimaryButton(title: "Next")
+    private let openSettingsButton = makePrimaryButton(title: "Open Settings")
+    /// Which button is filled; nil until the first status update.
+    private var nextIsPrimary: Bool?
     private var checkTimer: Timer?
     private var hasVisitedSettings = false
 
@@ -43,7 +46,6 @@ final class InstallPage: UIViewController {
         let stepsCard = makeStepsCard()
 
         // ── Open Settings button ──────────────
-        let openSettingsButton = makePrimaryButton(title: "Open Settings")
         openSettingsButton.addTarget(self, action: #selector(didTapOpenSettings), for: .touchUpInside)
 
         // ── Status indicator ──────────────────
@@ -228,6 +230,17 @@ final class InstallPage: UIViewController {
     }
 
     private func updateStatus() {
+        // One filled button at a time: Open Settings until the user has
+        // been there (or the keyboard is known to be on), then Next.
+        // Restyled only on change: this runs every second, and replacing a
+        // button's configuration mid-press would cancel its highlight.
+        let settingsDone = isKeyboardActivated() || hasVisitedSettings
+        if settingsDone != nextIsPrimary {
+            nextIsPrimary = settingsDone
+            setOnboardingButton(openSettingsButton, primary: !settingsDone)
+            setOnboardingButton(continueButton, primary: settingsDone)
+        }
+
         if isKeyboardActivated() {
             // Best case: the extension has actually loaded. Note: this flag
             // is written through the App Group, so it only ever fires for
