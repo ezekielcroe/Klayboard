@@ -13,10 +13,12 @@ There have been two passes:
   - removed the dead field
   - split the two largest files along their class boundaries
 
+After the report, you answered its questions. Those changes are listed under "Decisions acted on".
+
 **Totals across both passes:**
-- 78 tests, up from none.
-- 12 bugs fixed, plus 2 build-config problems.
-- 7 behaviour-preserving cleanups.
+- 82 tests, up from none.
+- 13 bugs fixed, plus 2 build-config problems.
+- 8 behaviour-preserving cleanups.
 
 Nothing is Critical in the security sense: the app has no network code and no accounts.
 
@@ -39,7 +41,7 @@ Nothing is Critical in the security sense: the app has no network code and no ac
 ## How to run and verify
 
 - **App and keyboard:** open `Klayboard.xcodeproj` and run the `Klayboard` scheme. Then add the keyboard in Settings → General → Keyboard → Keyboards → Add New Keyboard.
-- **Tests:** run `scripts/test.sh`. It defaults to the "iPhone 17" simulator; pass another name to change it, e.g. `scripts/test.sh "iPhone Duo"`. All 78 tests pass.
+- **Tests:** run `scripts/test.sh`. It defaults to the "iPhone 17" simulator; pass another name to change it, e.g. `scripts/test.sh "iPhone Duo"`. All 82 tests pass.
 - **Word-end table:** `python3 scripts/build_word_end_table.py count_1w.txt` regenerates `KlayboardExtension/WordEndTable.swift` from Peter Norvig's word-frequency list.
 
 ## Inventory
@@ -67,6 +69,17 @@ Nothing is Critical in the security sense: the app has no network code and no ac
 | Move the key, popup and accent picker views into their own files | Cleanup (behaviour-preserving) | `KeyboardRenderView.swift` went from ~1,280 to ~950 lines. The code moved unchanged. |
 | Stop contractions from narrowing the space bar's reach | **Bug fix** | Bug 11. |
 | Make red error and delete text readable at 4.5:1 | **Bug fix** | Bug 12. |
+
+### Decisions acted on (15 December 2026)
+
+| Commit | Kind | What and why |
+|---|---|---|
+| Load saved settings forgivingly and back up anything skipped | **Data safety** | Question 1. A setting that can't be read falls back to its own default, and an unreadable macro or custom key is skipped on its own. When anything is skipped, the original saved data is copied once to `userConfiguration.unreadableBackup` before the app can save over it. Four tests cover this. |
+| Remove the unused Cut action | Cleanup | Question 2. A saved key customization that named it would now be skipped on load. |
+| Add an Active switch to the macro editor | Feature | Question 3. Turned-off macros say "Off" in the Settings list as well as being dimmed. The trigger's styling now measures emoji correctly. |
+| Save key edits when switching keys or leaving Customize Keys | Behaviour change | Question 5. It uses the same rules as Save Key. An empty main character is not saved. VoiceOver announces the save. Also fixes "1 custom key, returning them" in Reset All. |
+| Fill only one button at a time on the onboarding Enable step | UX | Recommendation 7. "Open Settings" is filled until the user has been to Settings, then "Next" is. The plain button's accent text is deepened to 4.8:1 on cream. |
+| Keep Settings accents from turning grey after a sheet closes | **Bug fix** | Bug 13. |
 
 ### First pass (27 November 2026), oldest first
 
@@ -106,14 +119,19 @@ Nothing is Critical in the security sense: the app has no network code and no ac
 | 10 | Low | In Customize Keys, the keyboard covered the edit fields. | `KeyCustomizationViewController` | **Fixed** |
 | 11 | Medium | After "don't", "it's" or "we'll", space reached less far into the letter row just as the word ended. The letters after the apostrophe were read as a one-letter word, and one-letter words other than "a" and "I" rarely end. Fast typists aiming at space after a contraction were more likely to hit a letter. | `WordEndContext` in `BigramModel.swift` | **Fixed** (test) |
 | 12 | Low | Red text measured about 3.2:1 against its background, under the 4.5:1 target. This covered:<ul><li>error messages in the macro editor and Customize Keys</li><li>the red Clear and Reset to Default buttons</li><li>the Settings clear row</li><li>the white-on-red Delete History button</li></ul>They now use the darker red iOS shows with Increase Contrast on (about 5:1). | App and keyboard | **Fixed** (checked on simulator) |
+| 13 | Low | After adding or editing a macro, "Add Macro" and the selected scheme's icon stayed grey instead of terracotta. The list reloads while the sheet is still up, when iOS dims the page's tint, and those rows copied the dimmed colour. | `SettingsViewController` | **Fixed** (checked on simulator) |
 
 ## Questions for you
 
-1. **Settings that fail to load reset everything.** If saved settings ever fail to decode, for example after a future version adds a field the wrong way, the app and keyboard fall back to defaults. The next change in the app then saves over the old data, so **all macros and key customizations are lost**. Should I make loading more forgiving, reading field by field and keeping the old data when it can't be read? Medium effort.
-2. **Cut action.** The keyboard still handles `.cut`, but no key uses it; a comment says it was removed because it could delete text it never saved. Should I delete the handler, or keep it for later?
-3. **Macro on/off.** Macros have an on/off flag, and disabled ones show greyed out, but nothing in the app can switch them. The new editor at least keeps a macro's state when you edit it; before, editing switched it back on. Should the editor get an on/off switch, or should the flag be removed?
-4. **Key customization covers only the default layout.** Customize Keys edits whichever layout is the "Default Layout". To customize Coding, you have to make it the default first. Is that intended?
-5. **Switching keys in Customize Keys drops unsaved edits.** If you change a key's characters and then tap another key without saving, the edit is lost with no warning. Options:<ul><li>keep it, since the edits are one or two characters</li><li>save automatically on switch</li><li>ask first</li></ul>I'd lean towards saving on switch, which matches the one-step style you chose for single-key resets.
+All five questions from this pass are answered:
+
+1. **Forgiving settings loading:** done.
+2. **Cut action:** deleted.
+3. **Macro on/off:** the editor now has an Active switch.
+4. **Customization covers only the default layout:** kept as it is for now.
+5. **Customize Keys and unsaved edits:** edits now save automatically when you switch keys, and also when you go back.
+
+One related point is open: the backup from question 1 has no way to be restored from the app yet. It exists so a future version, or a support step, can recover macros that a bad update made unreadable.
 
 ## Tests added
 
@@ -126,14 +144,14 @@ The tests live in `Tests/KlayboardCoreTests` and run with `scripts/test.sh`. A s
 | Key icons (1) | every SF Symbol a key uses exists |
 | Layouts and overrides (9) | 5/6-row visibility, toggle key injection, spacebar width, heights, removing the globe key, per-layout overrides, symbol schemes |
 | Wide-screen split (8) | when to split, width cap, gap setting, where rows split, equal spacebar halves, no keys lost |
-| Saved configuration (6) | round trip, settings saved before the split option, settings saved with the retired swipe-up field, corrupt data, gap and height limits |
+| Saved configuration (9) | round trip, settings saved before the split option, settings saved with the retired swipe-up field, one bad setting, one missing setting, unreadable macros and custom keys skipped and backed up, unreadable data backed up, gap and height limits |
 | Clipboard history (6) | ordering, de-duplication, the 15-item cap, empty or oversized items, relaunch, clear from the app sticks |
 | Accents and context (4) | variant sets, shifted forms (ß → ẞ), bigram context |
 | Swipe up for the other case (6) | capitals, one-shot shift used up, lowercase under caps lock, taps unchanged, only letter keys qualify, explicit swipe-up actions win |
 | Word-end prior (6) | classifying the text before the cursor (including contractions), table shape, finished words versus prefixes, space odds, Coding layout weights |
 | Space and return reach (5) | neutral reach covers the gap, reach grows at word ends and shrinks mid-word, cap on reach, return stays conservative |
 | VoiceOver key names (2) | every key on every layout has a spoken name, without symbol codes |
-| Macro editor (5) | empty and duplicate triggers, empty expansions, edits keep identity and on/off state |
+| Macro editor (6) | empty and duplicate triggers, empty expansions, edits keep identity and on/off state, switching a macro on and off |
 
 ## Remaining cleanup
 
@@ -149,12 +167,12 @@ These are ordered by impact on the critical flows. `.ux-profile.md` records what
 
 | # | Issue | Suggested change | Effort | Status |
 |---|---|---|---|---|
-| 1 | Macros were added and edited in a two-field alert. | <ul><li>Done: a sheet with labelled fields, validation and a discard prompt.</li><li>Still open: the on/off switch (question 3), multi-line expansions (the field is single-line, so signatures or addresses can't hold line breaks), and a warning for triggers that would fire during normal typing, such as `a` or `the`.</li></ul> | Medium | **Partly done** |
+| 1 | Macros were added and edited in a two-field alert. | <ul><li>Done: a sheet with labelled fields, validation and a discard prompt.</li><li>Done since: the Active switch.</li><li>Still open: multi-line expansions (the field is single-line, so signatures or addresses can't hold line breaks), and a warning for triggers that would fire during normal typing, such as `a` or `the`.</li></ul> | Medium | **Partly done** |
 | 2 | "Clear Clipboard History" gave no feedback. | The row shows the number of items and turns into "Clipboard History Is Empty". | Small | **Done** |
 | 3 | Customize Keys used an emoji badge and blocking alerts. | Inline label and errors. | Small | **Done** |
 | 4 | The split keyboard used a fixed gap. | A Gap slider in Settings. | Small–medium | **Done** |
 | 5 | Copy and cut warnings were long. | Shortened. | Small | **Done** |
 | 6 | The onboarding Enable page button changed its label. | Always "Next". | Small | **Done** |
-| 7 | The onboarding Enable step shows two filled buttons ("Open Settings" and "Next"), so neither stands out. | Make the one that fits the state the filled button: "Open Settings" until Klayboard is enabled, then "Next". The other becomes a plain text button. | Small | Open |
+| 7 | The onboarding Enable step showed two filled buttons ("Open Settings" and "Next"), so neither stood out. | "Open Settings" is filled until the user has been to Settings, then "Next". The other is a plain text button. | Small | **Done**, checked in simulator |
 | 8 | Every font in the app is a fixed size, so people who set larger text in iOS see no change. | Use text styles (`.preferredFont(forTextStyle:)` with `adjustsFontForContentSizeCategory`) in Settings, the macro editor, Customize Keys and onboarding body text. Key labels on the keyboard would stay fixed, as the iOS keyboard's do. Onboarding needs checking at the largest sizes because some pages don't scroll. | Medium–large | Open |
-| 9 | Customize Keys drops unsaved edits when you switch keys. | See question 5. | Small | Open |
+| 9 | Customize Keys dropped unsaved edits when you switched keys. | Edits save on switching keys and on going back. | Small | **Done**, checked in simulator |
