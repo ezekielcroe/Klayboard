@@ -73,6 +73,12 @@ final class KeyCustomizationViewController: UIViewController {
         layoutMiniKeyboard()
     }
 
+    /// Going back keeps the edit in progress, as switching keys does.
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isMovingFromParent { savePendingEdit() }
+    }
+
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MARK: - Data
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -330,6 +336,9 @@ final class KeyCustomizationViewController: UIViewController {
             return
         }
 
+        // Switching keys keeps the edit in progress (one step, no prompt).
+        savePendingEdit()
+
         selectedKeyID = keyID
 
         // Update selection highlight
@@ -372,7 +381,7 @@ final class KeyCustomizationViewController: UIViewController {
 
         detailPanel.isHidden = false
         let shown = effective.label.hasPrefix("sf:") ? effective.accessibilityName : effective.label
-        infoLabel.text = "Editing the \u{201C}\(shown)\u{201D} key. Tap another key to switch."
+        infoLabel.text = "Editing the \u{201C}\(shown)\u{201D} key. Changes save when you tap another key."
 
         let hasOv = hasOverride(for: keyID)
         let displayLabel = effective.label.hasPrefix("sf:") ? keyID : effective.label
@@ -403,15 +412,39 @@ final class KeyCustomizationViewController: UIViewController {
 
     @objc private func applyOverride() {
         guard let keyID = selectedKeyID else { return }
-
-        let primaryChar = primaryField.text.flatMap { $0.isEmpty ? nil : String($0.prefix(1)) }
-        let longPressChar = longPressField.text.flatMap { $0.isEmpty ? nil : String($0.prefix(1)) }
-
-        guard let primary = primaryChar, !primary.isEmpty else {
+        guard let primary = Self.firstCharacter(primaryField.text) else {
             primaryErrorLabel.text = "Enter the character this key should type."
             return
         }
+        storeOverride(for: keyID, primary: primary, longPress: Self.firstCharacter(longPressField.text))
+        saveAndRefresh()
+        showBriefConfirmation()
+    }
 
+    /// Saves the fields if they differ from the selected key's current
+    /// characters. An empty primary field has nothing valid to save, so
+    /// the key stays as it was.
+    private func savePendingEdit() {
+        guard let keyID = selectedKeyID,
+              let current = effectiveDefinition(for: keyID),
+              let primary = Self.firstCharacter(primaryField.text) else { return }
+        let longPress = Self.firstCharacter(longPressField.text)
+        guard primary != characterFrom(current.action)
+                || longPress != characterFrom(current.altAction) else { return }
+        storeOverride(for: keyID, primary: primary, longPress: longPress)
+        saveAndRefresh()
+        UIAccessibility.post(notification: .announcement,
+                             argument: "Saved the \u{201C}\(primary)\u{201D} key.")
+    }
+
+    private static func firstCharacter(_ text: String?) -> String? {
+        guard let first = text?.first else { return nil }
+        return String(first)
+    }
+
+    /// Replaces this key's override on the layout; no override at all when
+    /// the characters match the layout's own.
+    private func storeOverride(for keyID: String, primary: String, longPress longPressChar: String?) {
         // Remove any existing override for this key+layout
         config.overrides.removeAll { $0.targets(keyID, in: layoutID) }
 
@@ -435,9 +468,6 @@ final class KeyCustomizationViewController: UIViewController {
             )
             config.overrides.append(override)
         }
-
-        saveAndRefresh()
-        showBriefConfirmation()
     }
 
     @objc private func clearOverride() {
@@ -454,7 +484,9 @@ final class KeyCustomizationViewController: UIViewController {
             title: "Reset all custom keys on \(layout.displayName)?",
             message: count == 0
                 ? "No keys on this layout are customized."
-                : "Removes \(count) custom key\(count == 1 ? "" : "s"), returning them to the \(layout.displayName) defaults. This can't be undone.",
+                : (count == 1
+                    ? "Removes 1 custom key, returning it to the \(layout.displayName) default. This can't be undone."
+                    : "Removes \(count) custom keys, returning them to the \(layout.displayName) defaults. This can't be undone."),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
