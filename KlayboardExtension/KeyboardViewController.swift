@@ -15,10 +15,18 @@ final class KeyboardViewController: UIInputViewController {
     private var currentLayout: KeyboardLayout!
     private var shiftState: ShiftState = .off
     private var utilityRowExpanded: Bool = false
-    private var previousLayoutID: LayoutID?
-    private var lastInsertedChar: Character?
-    private var secondLastInsertedChar: Character?
-    private var lastSpaceTapTime: TimeInterval = 0
+    /// The letters layout (standard, coding or markdown) that ABC returns
+    /// to from Symbols or the number pad.
+    private var lettersLayoutID: LayoutID = .standard
+    private var lastSpaceTapTime: CFTimeInterval = 0
+
+    // ── Text field ─────────────────────────────
+    /// What the focused field asks for (number pad, return label, dark).
+    private var fieldTraits: FieldTraits = .plain
+
+    // ── Trackpad lines ─────────────────────────
+    /// Set while the space bar trackpad is active.
+    private var lineNavigator: LineNavigator?
 
     // ── Caps lock ──────────────────────────────
     /// Shift → caps lock only if the second tap lands within this window.
@@ -84,7 +92,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadConfiguration()
-        rebuildLayout()
+        updateForField(appearing: true)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -118,6 +126,7 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: UITextInput?) {
         super.textDidChange(textInput)
         checkContextConsistency()
+        updateForField()
     }
 
     override func selectionDidChange(_ textInput: UITextInput?) {
@@ -136,6 +145,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private func loadConfiguration() {
         config = UserConfiguration.load()
+        lettersLayoutID = config.activeLayoutID
         macroEngine.loadMacros(builtIn: BuiltInMacros.expansions, user: config.macros)
 
         if config.hapticFeedbackEnabled {
@@ -172,14 +182,20 @@ final class KeyboardViewController: UIInputViewController {
         }
         
         keyboardView.cursorModeBeganHandler = { [weak self] in
-            self?.playHaptic()
+            guard let self else { return }
+            self.playHaptic()
+            self.lineNavigator = self.makeLineNavigator()
         }
         keyboardView.cursorModeMovedHandler = { [weak self] offset in
             self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            self?.lineNavigator?.movedSideways(by: offset)
+        }
+        keyboardView.cursorModeLineHandler = { [weak self] lines in
+            self?.moveCursor(byLines: lines)
         }
         keyboardView.cursorModeEndedHandler = { [weak self] in
-            self?.resetInsertTracking()
-            self?.macroEngine.resetBuffer()
+            self?.lineNavigator = nil
+            self?.invalidateTextContext()
         }
         keyboardView.typingContextProvider = { [weak self] in
             self?.currentTypingContext() ?? .none
@@ -195,12 +211,18 @@ final class KeyboardViewController: UIInputViewController {
         rebuildLayout()
     }
 
-    /// Full rebuild — called when layout, row mode, or overrides change.
+    /// Full rebuild — called when layout, row mode, overrides or the
+    /// field's return label change.
     private func rebuildLayout() {
         var base = BaseLayouts.layout(for: config.activeLayoutID, rowMode: config.rowMode, altScheme: config.altScheme)
 
         if !needsInputModeSwitchKey {
             base = base.removingKey(withID: "globe")
+        }
+        // Before overrides, so a return key the user relabelled keeps
+        // their label.
+        if config.returnKeyFollowsField, let label = fieldTraits.returnLabel {
+            base = BaseLayouts.relabellingReturn(base, to: label)
         }
 
         currentLayout = base.applying(overrides: config.overrides)
@@ -262,6 +284,35 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // MARK: - Text Field
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    /// Reads the focused field and, when it asks for something different,
+    /// switches to or from the number pad, relabels return and applies
+    /// the theme. Cheap when nothing changed, since it runs on every text
+    /// change. (The proxy's `documentIdentifier` would tell fields apart,
+    /// but some hosts leave it nil, which traps when Swift reads it.)
+    private func updateForField(appearing: Bool = false) {
+        let traits = FieldTraits(proxy: textDocumentProxy)
+        guard appearing || traits != fieldTraits else { return }
+        let numberPadChanged = appearing || traits.wantsNumberPad != fieldTraits.wantsNumberPad
+        fieldTraits = traits
+
+        // Only when the field starts or stops being numeric, so ABC in a
+        // number field keeps the letters while typing there.
+        if numberPadChanged {
+            if traits.wantsNumberPad && config.opensNumberPadInNumberFields {
+                config.activeLayoutID = .numpad
+            } else if config.activeLayoutID == .numpad {
+                config.activeLayoutID = lettersLayoutID
+            }
+        }
+
+        view.overrideUserInterfaceStyle = config.theme.interfaceStyle(fieldPrefersDark: traits.prefersDark)
+        rebuildLayout()
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MARK: - Feedback
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -274,7 +325,7 @@ final class KeyboardViewController: UIInputViewController {
     private func playSound(for action: KeyAction) {
         guard config.soundFeedbackEnabled else { return }
         switch action {
-        case .backspace, .deleteWord, .deleteToLineStart:
+        case .backspace, .deleteWord, .deleteToLineStart, .forwardDelete:
             AudioServicesPlaySystemSound(Self.deleteSoundID)
         case .shift, .capsLock, .switchLayout, .toggleUtilityRow, .nextKeyboard, .dismissKeyboard:
             AudioServicesPlaySystemSound(Self.modifierSoundID)
@@ -299,36 +350,35 @@ final class KeyboardViewController: UIInputViewController {
             insertTyped(text, shiftAfter: next)
 
         case .space:
-            let now = Date().timeIntervalSince1970
-            let isDoubleTap = (now - lastSpaceTapTime) < 0.5
+            let now = CACurrentMediaTime()
+            let sinceLastSpace = now - lastSpaceTapTime
             lastSpaceTapTime = now
 
-            if isDoubleTap,
-               lastInsertedChar == " ",
-               let prev = secondLastInsertedChar,
-               !prev.isWhitespace, !prev.isPunctuation {
+            if config.typesPeriodOnDoubleSpace,
+               DoubleSpacePeriod.applies(textBefore: recentTextBeforeCursor(),
+                                         secondsSinceLastSpace: sinceLastSpace) {
 
                 textDocumentProxy.deleteBackward()
                 textDocumentProxy.insertText(". ")
 
-                trackInserted(". ") // This correctly updates last=" ", secondLast="."
                 if !contextBuffer.isEmpty { contextBuffer.removeLast() }
                 appendContext(". ")
+                // A third quick space types a plain space after the period.
+                lastSpaceTapTime = 0
 
-                // Keep local buffer perfectly in sync with the auto-period
+                // Keep the macro buffer in step with the period.
                 macroEngine.handleBackspace()
                 macroEngine.feedKeystroke(". ")
                 if macroEngine.checkTriggerLocally(proxy: textDocumentProxy) {
                     invalidateTextContext()
                 }
 
-                if shiftState == .off {
+                if config.shiftsAfterPeriod, shiftState == .off {
                     shiftState = .shifted
                     updateKeyboardView()
                 }
             } else {
                 textDocumentProxy.insertText(" ")
-                trackInserted(" ")
                 appendContext(" ")
 
                 macroEngine.feedKeystroke(" ")
@@ -342,7 +392,6 @@ final class KeyboardViewController: UIInputViewController {
 
         case .returnKey:
             textDocumentProxy.insertText("\n")
-            trackInserted("\n")
             appendContext("\n")
             keyboardView.calibrationCommitPending()
             macroEngine.resetBuffer() // Newlines break macro context
@@ -352,8 +401,6 @@ final class KeyboardViewController: UIInputViewController {
                 textDocumentProxy.deleteBackward()
                 noteDeletedOneCharacter()
             }
-            lastInsertedChar = nil
-            secondLastInsertedChar = nil
 
         // ── Modifiers ────────────────────────────
         case .shift:
@@ -375,16 +422,23 @@ final class KeyboardViewController: UIInputViewController {
             shiftState = (shiftState == .capsLock) ? .off : .capsLock
             updateKeyboardView()
 
-        case .switchLayout(let layoutID):
-            if layoutID == .symbols {
-                previousLayoutID = config.activeLayoutID
-            }
+        case .switchLayout(let requested):
+            let current = config.activeLayoutID
             let target: LayoutID
-            if layoutID == .standard, let prev = previousLayoutID, prev != .symbols {
-                target = prev
-                previousLayoutID = nil
-            } else {
-                target = layoutID
+            switch requested {
+            case .standard where current == .symbols || current == .numpad:
+                // ABC: back to the letters layout in use before.
+                target = lettersLayoutID
+            case .symbols where current != .numpad
+                                && fieldTraits.wantsNumberPad && config.opensNumberPadInNumberFields:
+                // In a number field, 123 brings the number pad back.
+                // (From the number pad itself, Symbols stays reachable.)
+                target = .numpad
+            default:
+                target = requested
+            }
+            if target != .symbols && target != .numpad {
+                lettersLayoutID = target
             }
             config.activeLayoutID = target
             rebuildLayout()
@@ -392,34 +446,32 @@ final class KeyboardViewController: UIInputViewController {
         // ── Cursor navigation ────────────────────
         case .moveCursorForward:
             textDocumentProxy.adjustTextPosition(byCharacterOffset: 1)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         case .moveCursorBackward:
             textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         case .moveCursorForwardWord:
             cursorEngine.moveForwardByWord(proxy: textDocumentProxy)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         case .moveCursorBackwardWord:
             cursorEngine.moveBackwardByWord(proxy: textDocumentProxy)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         // ── Deletion ─────────────────────────────
         case .deleteWord:
             cursorEngine.deleteBackwardWord(proxy: textDocumentProxy)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         case .deleteToLineStart:
             cursorEngine.deleteToLineStart(proxy: textDocumentProxy)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
+
+        case .forwardDelete:
+            cursorEngine.deleteForward(proxy: textDocumentProxy)
+            invalidateTextContext()
 
         // ── Text manipulation ────────────────────
         case .toggleCase:
@@ -429,13 +481,11 @@ final class KeyboardViewController: UIInputViewController {
 
         case .shiftTab:
             cursorEngine.shiftTab(proxy: textDocumentProxy)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         case .insertMacro(let macroKey):
             macroEngine.executeMacro(named: macroKey, proxy: textDocumentProxy)
-            resetInsertTracking()
-            macroEngine.resetBuffer()
+            invalidateTextContext()
 
         // ── Clipboard ────────────────────────────
         case .copy:
@@ -470,8 +520,7 @@ final class KeyboardViewController: UIInputViewController {
         case .paste:
             if let text = UIPasteboard.general.string {
                 insertLongText(text)
-                resetInsertTracking()
-                macroEngine.resetBuffer()
+                invalidateTextContext()
             }
 
         case .showClipboardHistory:
@@ -515,7 +564,6 @@ final class KeyboardViewController: UIInputViewController {
         shiftState = next
 
         textDocumentProxy.insertText(text)
-        trackInserted(text)
         appendContext(text)
 
         macroEngine.feedKeystroke(text)
@@ -526,19 +574,6 @@ final class KeyboardViewController: UIInputViewController {
         if shiftState != previousShiftState {
             updateKeyboardView()
         }
-    }
-
-    private func trackInserted(_ text: String) {
-        for char in text {
-            secondLastInsertedChar = lastInsertedChar
-            lastInsertedChar = char
-        }
-    }
-
-    private func resetInsertTracking() {
-        lastInsertedChar = nil
-        secondLastInsertedChar = nil
-        invalidateTextContext()
     }
 
     // ── Bigram context & calibration bookkeeping ──
@@ -579,13 +614,44 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Called by the render view at touch-down.
     private func currentTypingContext() -> TypingContext {
-        if contextNeedsResync {
-            let before = textDocumentProxy.documentContextBeforeInput ?? ""
-            contextBuffer = String(before.suffix(Self.contextBufferLength))
-            contextReachesFieldStart = before.count <= Self.contextBufferLength
-            contextNeedsResync = false
-        }
+        resyncContextIfNeeded()
         return TypingContext(textBefore: contextBuffer, reachesFieldStart: contextReachesFieldStart)
+    }
+
+    /// The last few characters before the cursor: our own record of what
+    /// we typed, re-read from the document after edits we can't follow.
+    private func recentTextBeforeCursor() -> String {
+        resyncContextIfNeeded()
+        return contextBuffer
+    }
+
+    private func resyncContextIfNeeded() {
+        guard contextNeedsResync else { return }
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        contextBuffer = String(before.suffix(Self.contextBufferLength))
+        contextReachesFieldStart = before.count <= Self.contextBufferLength
+        contextNeedsResync = false
+    }
+
+    // ── Trackpad lines ───────────────────────────
+
+    private func makeLineNavigator() -> LineNavigator {
+        LineNavigator(before: textDocumentProxy.documentContextBeforeInput ?? "",
+                      after: textDocumentProxy.documentContextAfterInput ?? "")
+    }
+
+    /// Moves the cursor up (negative) or down by whole lines.
+    private func moveCursor(byLines lines: Int) {
+        guard lines != 0, var navigator = lineNavigator else { return }
+        if !navigator.isInStep { navigator = makeLineNavigator() }
+        var offset = 0
+        for _ in 0..<abs(lines) {
+            offset += navigator.lineOffset(up: lines < 0)
+        }
+        lineNavigator = navigator
+        guard offset != 0 else { return }
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+        playHaptic()
     }
 
     /// textDidChange / selectionDidChange fire for external edits and cursor
@@ -737,8 +803,7 @@ extension KeyboardViewController: EmojiPickerViewDelegate {
     func emojiPickerDidSelect(emoji: String) {
         textDocumentProxy.insertText(emoji)
         emojiPickerView?.recordUse(of: emoji)
-        resetInsertTracking()
-        macroEngine.resetBuffer()
+        invalidateTextContext()
     }
 
     func emojiPickerDidTapBackspace() {
@@ -760,8 +825,7 @@ extension KeyboardViewController: ClipboardHistoryViewDelegate {
     func clipboardHistoryDidSelect(text: String) {
         insertLongText(text)
         clipboardHistoryDidDismiss()
-        resetInsertTracking()
-        macroEngine.resetBuffer()
+        invalidateTextContext()
     }
 
     /// Inserts text through the document proxy in fixed-size chunks.

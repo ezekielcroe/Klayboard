@@ -123,6 +123,45 @@ struct ConfigurationTests {
         defaults.removeObject(forKey: AppConstants.unreadableConfigBackupKey)
     }
 
+    /// Settings saved before the typing, text-field and theme options
+    /// existed load with each of them at its default.
+    @Test func loadsConfigurationWithoutVersionTwoSettings() throws {
+        var config = UserConfiguration.default
+        config.activeLayoutID = .coding
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as! [String: Any]
+        for key in ["doubleSpacePeriod", "shiftAfterDoubleSpacePeriod", "fieldNumberPad", "fieldReturnLabel", "themeChoice"] {
+            json.removeValue(forKey: key)
+        }
+        defaults.set(try JSONSerialization.data(withJSONObject: json), forKey: AppConstants.userConfigKey)
+
+        let loaded = UserConfiguration.load()
+        #expect(loaded.activeLayoutID == .coding)
+        #expect(loaded.typesPeriodOnDoubleSpace)
+        #expect(loaded.shiftsAfterPeriod)
+        #expect(loaded.opensNumberPadInNumberFields)
+        #expect(loaded.returnKeyFollowsField)
+        #expect(loaded.theme == .automatic)
+        defaults.removeObject(forKey: AppConstants.userConfigKey)
+    }
+
+    @Test func versionTwoSettingsRoundTrip() {
+        var config = UserConfiguration.default
+        config.typesPeriodOnDoubleSpace = false
+        config.shiftsAfterPeriod = false
+        config.opensNumberPadInNumberFields = false
+        config.returnKeyFollowsField = false
+        config.theme = .dark
+        config.save()
+
+        let loaded = UserConfiguration.load()
+        #expect(!loaded.typesPeriodOnDoubleSpace)
+        #expect(!loaded.shiftsAfterPeriod)
+        #expect(!loaded.opensNumberPadInNumberFields)
+        #expect(!loaded.returnKeyFollowsField)
+        #expect(loaded.theme == .dark)
+        defaults.removeObject(forKey: AppConstants.userConfigKey)
+    }
+
     @Test func splitGapIsClamped() {
         var config = UserConfiguration.default
         config.splitGap = 5

@@ -15,6 +15,8 @@ final class KeyboardRenderView: UIView {
     var deleteEndedHandler: (() -> Void)?
     var cursorModeBeganHandler: (() -> Void)?
     var cursorModeMovedHandler: ((Int) -> Void)?
+    /// Trackpad moved by whole lines: negative is up.
+    var cursorModeLineHandler: ((Int) -> Void)?
     var cursorModeEndedHandler: (() -> Void)?
 
     // ── Layout data ──────────────────────────
@@ -53,10 +55,14 @@ final class KeyboardRenderView: UIView {
     /// movement in trackpad mode.
     private let pointsPerCursorStep: CGFloat = 7.5
 
+    /// Vertical points of finger travel per line in trackpad mode. Larger
+    /// than a character step so a sideways drag doesn't wander off the line.
+    private let pointsPerLineStep: CGFloat = 22
+
     // ── Cursor (trackpad) mode tracking ───────
     private var cursorModeTouches: Set<UITouch> = []
-    private var cursorModeLastX: [UITouch: CGFloat] = [:]
-    private var cursorModeAccumulator: [UITouch: CGFloat] = [:]
+    private var cursorModeLastPoint: [UITouch: CGPoint] = [:]
+    private var cursorModeAccumulator: [UITouch: CGPoint] = [:]
 
     private let interRowSpacing: CGFloat = 6.0
     private let interKeySpacing: CGFloat = 4.0
@@ -65,7 +71,10 @@ final class KeyboardRenderView: UIView {
     // ── Rendered key views ───────────────────
     private var keyViews: [KeyView] = []
     private var popupView: KeyPopupView?
-    private var layoutFingerprint: String = ""
+    /// The rows the key views were built from. Compared whole, so a new
+    /// label or action (a field's return label, an edited custom key)
+    /// rebuilds the keys, not only a change in which keys there are.
+    private var builtRows: [LayoutRow]?
 
     // ── Touch tracking ───────────────────────
     private var activeKeyByTouch: [UITouch: KeyView] = [:]
@@ -186,11 +195,8 @@ final class KeyboardRenderView: UIView {
             rightHalfStarts = []
         }
 
-        let newFingerprint = Self.fingerprint(for: rows)
-        let layoutChanged = (newFingerprint != layoutFingerprint)
-
-        if layoutChanged {
-            layoutFingerprint = newFingerprint
+        if rows != builtRows {
+            builtRows = rows
             rebuildKeyViews()
         } else {
             // Lightweight path: just update shift state on existing views.
@@ -198,12 +204,6 @@ final class KeyboardRenderView: UIView {
                 kv.updateShiftState(shiftState)
             }
         }
-    }
-
-    private static func fingerprint(for rows: [LayoutRow]) -> String {
-        rows.map { row in
-            row.keys.map(\.id).joined(separator: ",")
-        }.joined(separator: "|")
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -256,7 +256,7 @@ final class KeyboardRenderView: UIView {
         earlyCommittedTouches.removeAll()
         dismissAllPickers()
         cursorModeTouches.removeAll()
-        cursorModeLastX.removeAll()
+        cursorModeLastPoint.removeAll()
         cursorModeAccumulator.removeAll()
 
         keyViews.forEach { $0.removeFromSuperview() }
@@ -392,7 +392,7 @@ final class KeyboardRenderView: UIView {
 
             // 0b. A touch in cursor (trackpad) mode only moves the cursor.
             if cursorModeTouches.contains(touch) {
-                handleCursorModeMove(touch: touch, currentX: currentLoc.x)
+                handleCursorModeMove(touch: touch, current: currentLoc)
                 continue
             }
 
@@ -825,7 +825,11 @@ final class KeyboardRenderView: UIView {
         }
 
         let variants = Self.variantSet(for: kv.definition)
-        guard variants != nil || kv.definition.altAction != nil else { return }
+        var holdAction = kv.definition.altAction
+        // Layer switches are swipe-only: the 123 key is tapped constantly,
+        // and a slightly slow tap must not open the number pad.
+        if case .switchLayout = holdAction { holdAction = nil }
+        guard variants != nil || holdAction != nil else { return }
 
         let timer = Timer.scheduledTimer(withTimeInterval: longPressDuration, repeats: false) { [weak self] _ in
             guard let self = self else { return }
@@ -833,7 +837,7 @@ final class KeyboardRenderView: UIView {
             if !self.swipeConsumedTouches.contains(touch) {
                 if let variants = variants {
                     self.presentVariantPicker(for: kv, variants: variants, touch: touch)
-                } else if let alt = kv.definition.altAction {
+                } else if let alt = holdAction {
                     self.longPressActionHandler?(alt)
                     self.noteAltActionCommitted(alt)
                     kv.flashAlt()
@@ -855,8 +859,8 @@ final class KeyboardRenderView: UIView {
 
     private func enterCursorMode(touch: UITouch, spacebar: KeyView) {
         cursorModeTouches.insert(touch)
-        cursorModeLastX[touch] = touch.location(in: self).x
-        cursorModeAccumulator[touch] = 0
+        cursorModeLastPoint[touch] = touch.location(in: self)
+        cursorModeAccumulator[touch] = .zero
 
         // Release must not insert a space, and the swipe-up dismiss must
         // stop competing with the drag.
@@ -873,22 +877,41 @@ final class KeyboardRenderView: UIView {
         cursorModeBeganHandler?()
     }
 
-    private func handleCursorModeMove(touch: UITouch, currentX: CGFloat) {
-        guard let lastX = cursorModeLastX[touch] else { return }
-        var acc = (cursorModeAccumulator[touch] ?? 0) + (currentX - lastX)
-        cursorModeLastX[touch] = currentX
+    /// Sideways travel moves by characters, vertical travel by lines.
+    /// Each movement counts toward whichever axis it mostly follows, and
+    /// the other axis's partial progress fades, so a long sideways drag
+    /// doesn't drift onto another line (or a vertical one sideways).
+    private func handleCursorModeMove(touch: UITouch, current: CGPoint) {
+        guard let last = cursorModeLastPoint[touch] else { return }
+        let dx = current.x - last.x
+        let dy = current.y - last.y
+        cursorModeLastPoint[touch] = current
 
-        let steps = Int(acc / pointsPerCursorStep)
+        var acc = cursorModeAccumulator[touch] ?? .zero
+        if abs(dy) > abs(dx) {
+            acc.y += dy
+            acc.x *= 0.5
+        } else {
+            acc.x += dx
+            acc.y *= 0.5
+        }
+
+        let steps = Int(acc.x / pointsPerCursorStep)
         if steps != 0 {
-            acc -= CGFloat(steps) * pointsPerCursorStep
+            acc.x -= CGFloat(steps) * pointsPerCursorStep
             cursorModeMovedHandler?(steps)
+        }
+        let lines = Int(acc.y / pointsPerLineStep)
+        if lines != 0 {
+            acc.y -= CGFloat(lines) * pointsPerLineStep
+            cursorModeLineHandler?(lines)
         }
         cursorModeAccumulator[touch] = acc
     }
 
     private func exitCursorMode(touch: UITouch) {
         cursorModeTouches.remove(touch)
-        cursorModeLastX.removeValue(forKey: touch)
+        cursorModeLastPoint.removeValue(forKey: touch)
         cursorModeAccumulator.removeValue(forKey: touch)
 
         if cursorModeTouches.isEmpty {

@@ -27,6 +27,8 @@ let package = Package(
                 "KlayboardExtension/BigramModel.swift",
                 "KlayboardExtension/ClipboardHistory.swift",
                 "KlayboardExtension/CursorEngine.swift",
+                "KlayboardExtension/DoubleSpacePeriod.swift",
+                "KlayboardExtension/FieldTraits.swift",
                 "KlayboardExtension/MacroEngine.swift",
                 "KlayboardExtension/SplitLayout.swift",
                 "KlayboardExtension/TouchModel.swift",

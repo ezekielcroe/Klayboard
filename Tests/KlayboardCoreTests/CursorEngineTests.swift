@@ -91,4 +91,86 @@ struct CursorEngineTests {
         engine.shiftTab(proxy: proxy)
         #expect(proxy.text == "x  ")
     }
+
+    @Test func forwardDeleteRemovesTheNextCharacter() {
+        let proxy = MockTextProxy("abcd", cursor: 1)
+        engine.deleteForward(proxy: proxy)
+        #expect(proxy.text == "acd")
+        #expect(proxy.cursor == 1)
+    }
+
+    @Test func forwardDeleteAtTheEndDoesNothing() {
+        let proxy = MockTextProxy("abc")
+        engine.deleteForward(proxy: proxy)
+        #expect(proxy.text == "abc")
+        #expect(proxy.cursor == 3)
+    }
+}
+
+@Suite("Trackpad line moves")
+struct LineNavigatorTests {
+    /// A navigator with the cursor at the `|` in `text`.
+    private func navigator(_ text: String) -> LineNavigator {
+        let parts = text.components(separatedBy: "|")
+        return LineNavigator(before: parts[0], after: parts[1])
+    }
+
+    @Test func upKeepsTheColumn() {
+        var nav = navigator("hello\nwor|ld")
+        // From column 3 of "world" to column 3 of "hello": back 3 + 1 + 2.
+        #expect(nav.lineOffset(up: true) == -6)
+        #expect(nav.cursor == 3)
+    }
+
+    @Test func downKeepsTheColumn() {
+        var nav = navigator("he|llo\nworld")
+        #expect(nav.lineOffset(up: false) == 6)
+        #expect(nav.cursor == 8)
+    }
+
+    @Test func shortLineClampsThenTheColumnComesBack() {
+        var nav = navigator("long line\nab\nlong li|ne")
+        _ = nav.lineOffset(up: true)
+        #expect(nav.cursor == 12)          // end of "ab"
+        _ = nav.lineOffset(up: true)
+        #expect(nav.cursor == 7)           // column 7 of "long line"
+    }
+
+    @Test func sidewaysMoveResetsTheColumn() {
+        var nav = navigator("abcdef\nabcdef\nabc|def")
+        _ = nav.lineOffset(up: true)       // column 3
+        nav.movedSideways(by: -2)          // column 1
+        _ = nav.lineOffset(up: true)
+        #expect(nav.cursor == 1)
+    }
+
+    @Test func upFromTheFirstLineGoesToItsStart() {
+        var nav = navigator("one li|ne")
+        #expect(nav.lineOffset(up: true) == -6)
+        #expect(nav.lineOffset(up: true) == 0)
+    }
+
+    @Test func downFromTheLastLineGoesToItsEnd() {
+        var nav = navigator("one li|ne")
+        #expect(nav.lineOffset(up: false) == 2)
+        #expect(nav.lineOffset(up: false) == 0)
+    }
+
+    @Test func windowsLineBreaksCountAsOneCharacter() {
+        var nav = navigator("ab\r\ncd|")
+        #expect(nav.lineOffset(up: true) == -3)
+    }
+
+    @Test func emptyLinesAreStepsToo() {
+        var nav = navigator("abc\n\nab|c")
+        #expect(nav.lineOffset(up: true) == -3)   // onto the empty line
+        #expect(nav.lineOffset(up: true) == -2)   // column 2 of "abc"
+    }
+
+    @Test func leavingTheKnownTextStopsLineMoves() {
+        var nav = navigator("ab|")
+        nav.movedSideways(by: 5)
+        #expect(!nav.isInStep)
+        #expect(nav.lineOffset(up: true) == 0)
+    }
 }

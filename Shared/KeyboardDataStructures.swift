@@ -46,6 +46,8 @@ enum KeyAction: Codable, Hashable {
     // Deletion
     case deleteWord
     case deleteToLineStart
+    /// Deletes the character after the cursor.
+    case forwardDelete
 
     // Text manipulation
     case toggleCase
@@ -138,6 +140,7 @@ extension KeyDefinition {
             case .standard: return label.hasPrefix("sf:") ? "standard layout" : label
             case .coding:   return "coding layout"
             case .markdown: return "markdown layout"
+            case .numpad:   return "number pad"
             }
         case .moveCursorForwardWord:  return "next word"
         case .moveCursorBackwardWord: return "previous word"
@@ -145,6 +148,7 @@ extension KeyDefinition {
         case .moveCursorBackward:     return "move cursor left"
         case .deleteWord:             return "delete word"
         case .deleteToLineStart:      return "delete to line start"
+        case .forwardDelete:          return "delete forward"
         case .toggleCase:             return "change case"
         case .insertMacro:            return label.hasPrefix("sf:") ? "insert snippet" : label
         case .shiftTab:               return "shift tab"
@@ -237,6 +241,32 @@ enum LayoutID: String, Codable, Hashable, CaseIterable {
     case coding
     case markdown
     case symbols
+    /// Digits and arithmetic, opened by number fields.
+    case numpad
+
+    /// The layouts Settings offers as the default. Symbols and the number
+    /// pad are reached from the keyboard, never chosen as a default.
+    static let defaultChoices: [LayoutID] = [.standard, .coding, .markdown]
+}
+
+// ─────────────────────────────────────────────
+// MARK: - Keyboard Theme
+// ─────────────────────────────────────────────
+
+/// Light or dark keys. Automatic follows the system, and also goes dark
+/// when the text field asks for a dark keyboard, as the iOS keyboard does.
+enum KeyboardTheme: String, Codable, CaseIterable {
+    case automatic
+    case light
+    case dark
+
+    var displayName: String {
+        switch self {
+        case .automatic: return "Automatic"
+        case .light:     return "Light"
+        case .dark:      return "Dark"
+        }
+    }
 }
 
 // ─────────────────────────────────────────────
@@ -437,6 +467,51 @@ struct UserConfiguration: Codable {
         set { splitGapFraction = Self.clampedSplitGap(newValue) }
     }
 
+    // ── Typing rules ─────────────────────────
+    // Optional for the same reason as `wideScreenSplit`; read through the
+    // properties below. All default to on, the behaviour before they existed.
+
+    var doubleSpacePeriod: Bool? = nil
+    var shiftAfterDoubleSpacePeriod: Bool? = nil
+
+    /// Two quick spaces after a word type ". ".
+    var typesPeriodOnDoubleSpace: Bool {
+        get { doubleSpacePeriod ?? true }
+        set { doubleSpacePeriod = newValue }
+    }
+
+    /// Shift turns on after the double-space period.
+    var shiftsAfterPeriod: Bool {
+        get { shiftAfterDoubleSpacePeriod ?? true }
+        set { shiftAfterDoubleSpacePeriod = newValue }
+    }
+
+    // ── Text fields ──────────────────────────
+
+    var fieldNumberPad: Bool? = nil
+    var fieldReturnLabel: Bool? = nil
+
+    /// Number, decimal, phone and one-time-code fields open the number pad.
+    var opensNumberPadInNumberFields: Bool {
+        get { fieldNumberPad ?? true }
+        set { fieldNumberPad = newValue }
+    }
+
+    /// The return key shows the field's label (Send, Search, Go…).
+    var returnKeyFollowsField: Bool {
+        get { fieldReturnLabel ?? true }
+        set { fieldReturnLabel = newValue }
+    }
+
+    // ── Appearance ───────────────────────────
+
+    var themeChoice: KeyboardTheme? = nil
+
+    var theme: KeyboardTheme {
+        get { themeChoice ?? .automatic }
+        set { themeChoice = newValue }
+    }
+
     static let defaultSplitGap: Double = 0.44
     static let splitGapRange: ClosedRange<Double> = 0.15...0.60
 
@@ -536,7 +611,12 @@ extension UserConfiguration {
             showKeyPopups: value(.showKeyPopups, base.showKeyPopups),
             longPressDuration: value(.longPressDuration, base.longPressDuration),
             wideScreenSplit: value(.wideScreenSplit, base.wideScreenSplit),
-            splitGapFraction: value(.splitGapFraction, base.splitGapFraction)
+            splitGapFraction: value(.splitGapFraction, base.splitGapFraction),
+            doubleSpacePeriod: value(.doubleSpacePeriod, base.doubleSpacePeriod),
+            shiftAfterDoubleSpacePeriod: value(.shiftAfterDoubleSpacePeriod, base.shiftAfterDoubleSpacePeriod),
+            fieldNumberPad: value(.fieldNumberPad, base.fieldNumberPad),
+            fieldReturnLabel: value(.fieldReturnLabel, base.fieldReturnLabel),
+            themeChoice: value(.themeChoice, base.themeChoice)
         )
     }
 }
