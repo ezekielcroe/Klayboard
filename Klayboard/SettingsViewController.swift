@@ -11,15 +11,72 @@ final class SettingsViewController: UITableViewController {
 
     // ── Sections ─────────────────────────────
     private enum Section: Int, CaseIterable {
-        case setup = 0
+        case setup
         case layout
-        case rows
-        case wideScreen
-        case height
-        case keyCustomization
+        case keys
+        case typing
+        case textFields
+        case appearance
+        case size
         case feedback
         case macros
         case data
+    }
+
+    /// The on/off settings. The raw value is the switch's tag.
+    private enum Toggle: Int {
+        case haptic, sound, popups, split
+        case doubleSpacePeriod, shiftAfterPeriod
+        case numberPad, returnLabel
+    }
+
+    private enum Row {
+        case openSettings
+        case layout(LayoutID)
+        case altScheme(AltScheme)
+        case customizeKeys
+        case toggle(Toggle)
+        case longPress
+        case theme
+        case rowMode
+        case keyHeight
+        case splitGap
+        case macro(Int)
+        case addMacro
+        case clearClipboard
+    }
+
+    private func rows(in section: Section) -> [Row] {
+        switch section {
+        case .setup:      return [.openSettings]
+        case .layout:     return LayoutID.defaultChoices.map { .layout($0) }
+        case .keys:       return AltScheme.allCases.map { .altScheme($0) } + [.customizeKeys]
+        case .typing:     return [.toggle(.doubleSpacePeriod), .toggle(.shiftAfterPeriod), .longPress]
+        case .textFields: return [.toggle(.numberPad), .toggle(.returnLabel)]
+        case .appearance: return [.theme, .toggle(.popups)]
+        case .size:       return [.rowMode, .keyHeight, .toggle(.split), .splitGap]
+        case .feedback:   return [.toggle(.haptic), .toggle(.sound)]
+        case .macros:     return config.macros.indices.map { .macro($0) } + [.addMacro]
+        case .data:       return [.clearClipboard]
+        }
+    }
+
+    private func row(at indexPath: IndexPath) -> Row? {
+        guard let section = Section(rawValue: indexPath.section) else { return nil }
+        let all = rows(in: section)
+        return indexPath.row < all.count ? all[indexPath.row] : nil
+    }
+
+    private func indexPath(of target: Toggle) -> IndexPath? {
+        for section in Section.allCases {
+            if let r = rows(in: section).firstIndex(where: {
+                if case .toggle(let t) = $0 { return t == target }
+                return false
+            }) {
+                return IndexPath(row: r, section: section.rawValue)
+            }
+        }
+        return nil
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -32,8 +89,9 @@ final class SettingsViewController: UITableViewController {
         tableView = UITableView(frame: .zero, style: .insetGrouped)
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
         tableView.register(SliderCell.self, forCellReuseIdentifier: "slider")
+        tableView.register(SegmentedCell.self, forCellReuseIdentifier: "segmented")
         config = UserConfiguration.load()
-        
+
         setupHeaderView()
 
         // The keyboard adds clipboard items while the app is in the background.
@@ -56,25 +114,25 @@ final class SettingsViewController: UITableViewController {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MARK: - Header UI
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    
+
     private func setupHeaderView() {
         let headerView = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 110))
-        
+
         let titleLabel = UILabel()
         titleLabel.text = "KLAYBOARD"
         titleLabel.font = .systemFont(ofSize: 34, weight: .semibold)
         titleLabel.textColor = .tintColor // AccentColor, terracotta
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        
+
         let subtitleLabel = UILabel()
         subtitleLabel.text = "A power-user's customizable keyboard"
         subtitleLabel.font = .systemFont(ofSize: 14, weight: .medium)
         subtitleLabel.textColor = .secondaryLabel
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        
+
         headerView.addSubview(titleLabel)
         headerView.addSubview(subtitleLabel)
-        
+
         // Center within the safe area: a side bar (iPhone Duo outer screen)
         // insets one edge only, so the view's center is off to one side.
         let safe = headerView.safeAreaLayoutGuide
@@ -88,7 +146,7 @@ final class SettingsViewController: UITableViewController {
         ])
         subtitleLabel.adjustsFontSizeToFitWidth = true
         subtitleLabel.minimumScaleFactor = 0.8
-        
+
         tableView.tableHeaderView = headerView
     }
 
@@ -102,31 +160,22 @@ final class SettingsViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         guard let s = Section(rawValue: section) else { return 0 }
-        switch s {
-        case .setup:            return 1
-        case .layout:           return LayoutID.allCases.filter { $0 != .symbols }.count
-        case .rows:             return RowMode.allCases.count
-        case .wideScreen:       return 2  // split toggle, split gap slider
-        case .height:           return 1
-        case .keyCustomization: return AltScheme.allCases.count
-        case .feedback:         return 4
-        case .macros:           return config.macros.count + 1
-        case .data:             return 1
-        }
+        return rows(in: s).count
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         guard let s = Section(rawValue: section) else { return nil }
         switch s {
-        case .setup:            return "Setup"
-        case .layout:           return "Default Layout"
-        case .rows:             return "Row Mode"
-        case .wideScreen:       return "Wide Screens"
-        case .height:           return "Key Height"
-        case .keyCustomization: return "Key Customization"
-        case .feedback:         return "Feedback"
-        case .macros:           return "Text Expansion Macros"
-        case .data:             return "Data & Privacy"
+        case .setup:      return "Setup"
+        case .layout:     return "Default Layout"
+        case .keys:       return "Swipe-Down Symbols"
+        case .typing:     return "Typing"
+        case .textFields: return "Text Fields"
+        case .appearance: return "Appearance"
+        case .size:       return "Size"
+        case .feedback:   return "Feedback"
+        case .macros:     return "Text Expansion Macros"
+        case .data:       return "Data & Privacy"
         }
     }
 
@@ -134,75 +183,121 @@ final class SettingsViewController: UITableViewController {
         guard let s = Section(rawValue: section) else { return nil }
         switch s {
         case .setup:
-            return "Go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Klayboard."
-        case .rows:
-            return "5 Rows hides the utility row (cursor/clipboard). Tap the ≡ button to toggle it back temporarily."
-        case .wideScreen:
-            return "When the keyboard is very wide, such as on an unfolded iPhone Duo, split the keys into two halves for your thumbs. Gap sets how much empty space sits between them: less brings the halves closer and makes the keys wider."
-        case .height:
-            return "Adjust the height of all keys. Drag left for compact, right for taller keys."
-        case .keyCustomization:
-            let count = config.overrides.count
-            if count > 0 {
-                return "Choose which symbols appear on swipe-down. Tap ⓘ to remap individual keys. \(count) key\(count == 1 ? "" : "s") customized."
-            }
-            return "Choose which symbols appear on swipe-down. Tap ⓘ to remap individual keys."
+            return "Go to Settings → General → Keyboard → Keyboards → Add New Keyboard → Klayboard, then turn on Allow Full Access so the keyboard can read these settings, your macros and your custom keys."
+        case .layout:
+            return "The layout the keyboard opens with. While typing, the last key in the tools row switches between Standard, Coding and Markdown."
+        case .keys:
+            return "Swipe down on a key to type the small symbol in its corner. Customize Keys changes what individual keys type on your default layout."
+        case .typing:
+            return "Tap space twice after a word to type a period and a space. Capitalize After Period then turns on Shift for the next letter. Long Press sets how long you hold a key to open its accents."
+        case .textFields:
+            return "Number and verification-code fields open a number pad; tap ABC for letters and 123 to come back. (Phone fields always use the iOS keypad.) In any field, swipe down on 123 to open the number pad. The return key shows what the field does, such as Send, Search or Go."
+        case .appearance:
+            return "Automatic follows your iPhone's appearance, and goes dark when an app asks for a dark keyboard."
+        case .size:
+            return "5 Rows hides the tools row; tap the ≡ key on the keyboard to show it. Split Keyboard divides the keys into two halves when the keyboard is very wide, such as on an unfolded iPhone Duo. Gap sets the space between them: less brings the halves closer and makes the keys wider."
         case .data:
             return "Klayboard operates entirely on-device and never requests network access."
-        default: return nil
+        case .feedback, .macros:
+            return nil
         }
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        guard let section = Section(rawValue: indexPath.section) else {
-            return plainCell(for: indexPath)
-        }
+        guard let row = row(at: indexPath) else { return plainCell(for: indexPath) }
 
-        switch section {
-
-        case .setup:
+        switch row {
+        case .openSettings:
             let cell = plainCell(for: indexPath)
             cell.textLabel?.text = "Open Keyboard Settings"
-            cell.textLabel?.textColor = .label
             cell.imageView?.image = Self.rowIcon("gearshape.fill")
             cell.imageView?.tintColor = .secondaryLabel
             cell.accessoryType = .disclosureIndicator
             return cell
 
-        case .layout:
+        case .layout(let id):
             let cell = plainCell(for: indexPath)
-            cell.accessoryView = nil
-            
-            let layouts: [LayoutID] = LayoutID.allCases.filter { $0 != .symbols }
-            let id = layouts[indexPath.row]
             cell.textLabel?.text = displayName(for: id)
-            cell.textLabel?.textColor = .label
             cell.accessoryType = (config.activeLayoutID == id) ? .checkmark : .none
-            
-            // Layout Icons
             switch id {
-            case .standard: cell.imageView?.image = Self.rowIcon("keyboard")
             case .coding:   cell.imageView?.image = Self.rowIcon("chevron.left.forwardslash.chevron.right")
             case .markdown: cell.imageView?.image = Self.rowIcon("textformat")
-            default: break
+            default:        cell.imageView?.image = Self.rowIcon("keyboard")
             }
             cell.imageView?.tintColor = .secondaryLabel
             return cell
 
-        case .wideScreen:
-            if indexPath.row == 0 {
-                let cell = plainCell(for: indexPath)
-                cell.textLabel?.text = "Split Keyboard"
-                cell.selectionStyle = .none
-                cell.imageView?.image = Self.rowIcon("rectangle.split.2x1")
-                cell.imageView?.tintColor = .secondaryLabel
-                let sw = UISwitch()
-                sw.isOn = config.splitsOnWideScreens
-                sw.tag = 3
-                sw.addTarget(self, action: #selector(toggleChanged(_:)), for: .valueChanged)
-                cell.accessoryView = sw
-                return cell
+        case .altScheme(let scheme):
+            return altSchemeCell(for: scheme, in: tableView)
+
+        case .customizeKeys:
+            let cell = valueCell()
+            cell.textLabel?.text = "Customize Keys"
+            let count = config.overrides.filter { $0.applies(to: config.activeLayoutID) }.count
+            cell.detailTextLabel?.text = count == 0 ? nil : "\(count) changed"
+            cell.imageView?.image = Self.rowIcon("keyboard.badge.ellipsis")
+            cell.imageView?.tintColor = .secondaryLabel
+            cell.accessoryType = .disclosureIndicator
+            return cell
+
+        case .toggle(let toggle):
+            return switchCell(for: toggle, at: indexPath)
+
+        case .longPress:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "slider", for: indexPath) as! SliderCell
+            cell.configure(
+                title: "Long Press",
+                value: Float(config.longPressDuration),
+                min: 0.15, max: 0.8,
+                valueString: String(format: "%.2fs", config.longPressDuration)
+            )
+            cell.setEnabled(true)
+            cell.onValueChanged = { [weak self] val in
+                self?.config.longPressDuration = Double(val)
+                self?.saveConfig()
+                cell.updateValueLabel(String(format: "%.2fs", val))
             }
+            return cell
+
+        case .theme:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "segmented", for: indexPath) as! SegmentedCell
+            let themes = KeyboardTheme.allCases
+            cell.configure(title: "Theme", options: themes.map(\.displayName),
+                           selected: themes.firstIndex(of: config.theme) ?? 0)
+            cell.onChange = { [weak self] index in
+                self?.config.theme = themes[index]
+                self?.saveConfig()
+            }
+            return cell
+
+        case .rowMode:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "segmented", for: indexPath) as! SegmentedCell
+            let modes: [RowMode] = [.fiveRows, .sixRows]
+            cell.configure(title: "Rows", options: ["5 Rows", "6 Rows"],
+                           selected: modes.firstIndex(of: config.rowMode) ?? 1)
+            cell.onChange = { [weak self] index in
+                self?.config.rowMode = modes[index]
+                self?.saveConfig()
+            }
+            return cell
+
+        case .keyHeight:
+            let cell = tableView.dequeueReusableCell(withIdentifier: "slider", for: indexPath) as! SliderCell
+            cell.configure(
+                title: "Key Height",
+                value: Float(config.height.scaleFactor),
+                min: 0.75, max: 1.4,
+                valueString: String(format: "%.0f%%", config.height.scaleFactor * 100)
+            )
+            cell.setEnabled(true)
+            cell.onValueChanged = { [weak self] val in
+                self?.config.height.scaleFactor = CGFloat(val)
+                self?.saveConfig()
+                cell.updateValueLabel(String(format: "%.0f%%", val * 100))
+            }
+            return cell
+
+        case .splitGap:
             let cell = tableView.dequeueReusableCell(withIdentifier: "slider", for: indexPath) as! SliderCell
             let range = UserConfiguration.splitGapRange
             cell.configure(
@@ -219,126 +314,43 @@ final class SettingsViewController: UITableViewController {
             }
             return cell
 
-        case .rows:
+        case .macro(let index):
             let cell = plainCell(for: indexPath)
-            let mode = RowMode.allCases[indexPath.row]
-            cell.textLabel?.text = mode.displayName
-            cell.textLabel?.textColor = .label
-            cell.accessoryType = (config.rowMode == mode) ? .checkmark : .none
-            
-            cell.imageView?.image = Self.rowIcon(mode == .fiveRows ? "rectangle.grid.1x2.fill" : "rectangle.grid.2x2.fill")
+            let macro = config.macros[index]
+
+            // Use a monospaced font for the trigger to make it look like code
+            let attrStr = NSMutableAttributedString(string: "\(macro.trigger)  →  \(macro.expansion.prefix(30))")
+            attrStr.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: 15, weight: .semibold), range: NSRange(location: 0, length: (macro.trigger as NSString).length))
+            attrStr.addAttribute(.foregroundColor, value: macro.isEnabled ? UIColor.label : .secondaryLabel,
+                                 range: NSRange(location: 0, length: attrStr.length))
+            if !macro.isEnabled {
+                // Said in words, not only by the dimmed colour.
+                attrStr.append(NSAttributedString(string: "  Off", attributes: [
+                    .font: UIFont.systemFont(ofSize: 15, weight: .medium),
+                    .foregroundColor: UIColor.secondaryLabel]))
+            }
+
+            cell.textLabel?.attributedText = attrStr
+            cell.imageView?.image = Self.rowIcon("bolt.fill")
             cell.imageView?.tintColor = .secondaryLabel
+            cell.accessoryType = .disclosureIndicator
             return cell
 
-        case .height:
-            let cell = tableView.dequeueReusableCell(withIdentifier: "slider", for: indexPath) as! SliderCell
-            cell.configure(
-                title: "Scale",
-                value: Float(config.height.scaleFactor),
-                min: 0.75, max: 1.4,
-                valueString: String(format: "%.0f%%", config.height.scaleFactor * 100)
-            )
-            cell.setEnabled(true)
-            cell.onValueChanged = { [weak self] val in
-                self?.config.height.scaleFactor = CGFloat(val)
-                self?.saveConfig()
-                cell.updateValueLabel(String(format: "%.0f%%", val * 100))
-            }
-            return cell
-
-        case .keyCustomization:
-            return altSchemeCell(for: indexPath, in: tableView)
-
-        case .feedback:
+        case .addMacro:
             let cell = plainCell(for: indexPath)
-            cell.textLabel?.textColor = .label
-            switch indexPath.row {
-            case 0:
-                cell.textLabel?.text = "Haptic Feedback"
-                cell.imageView?.image = Self.rowIcon("hand.tap.fill")
-                cell.imageView?.tintColor = .secondaryLabel
-                let sw = UISwitch()
-                sw.isOn = config.hapticFeedbackEnabled
-                sw.tag = 0
-                sw.addTarget(self, action: #selector(toggleChanged(_:)), for: .valueChanged)
-                cell.accessoryView = sw
-            case 1:
-                cell.textLabel?.text = "Sound Feedback"
-                cell.imageView?.image = Self.rowIcon("speaker.wave.2.fill")
-                cell.imageView?.tintColor = .secondaryLabel
-                let sw = UISwitch()
-                sw.isOn = config.soundFeedbackEnabled
-                sw.tag = 1
-                sw.addTarget(self, action: #selector(toggleChanged(_:)), for: .valueChanged)
-                cell.accessoryView = sw
-            case 2:
-                cell.textLabel?.text = "Key Popups"
-                cell.imageView?.image = Self.rowIcon("character.textbox")
-                cell.imageView?.tintColor = .secondaryLabel
-                let sw = UISwitch()
-                sw.isOn = config.showKeyPopups
-                sw.tag = 2
-                sw.addTarget(self, action: #selector(toggleChanged(_:)), for: .valueChanged)
-                cell.accessoryView = sw
-            case 3:
-                let sliderCell = tableView.dequeueReusableCell(withIdentifier: "slider", for: indexPath) as! SliderCell
-                sliderCell.configure(
-                    title: "Long Press",
-                    value: Float(config.longPressDuration),
-                    min: 0.15, max: 0.8,
-                    valueString: String(format: "%.2fs", config.longPressDuration)
-                )
-                sliderCell.setEnabled(true)
-                sliderCell.onValueChanged = { [weak self] val in
-                    self?.config.longPressDuration = Double(val)
-                    self?.saveConfig()
-                    sliderCell.updateValueLabel(String(format: "%.2fs", val))
-                }
-                return sliderCell
-            default: break
-            }
+            cell.textLabel?.text = "Add Macro"
+            cell.textLabel?.textColor = .tintColor
+            cell.imageView?.image = Self.rowIcon("plus.circle.fill")
+            cell.imageView?.tintColor = nil // inherits the accent, dimming with it
             return cell
 
-        case .macros:
-            let cell = plainCell(for: indexPath)
-            if indexPath.row < config.macros.count {
-                let macro = config.macros[indexPath.row]
-                
-                // Use a monospaced font for the trigger to make it look like code
-                let attrStr = NSMutableAttributedString(string: "\(macro.trigger)  →  \(macro.expansion.prefix(30))")
-                attrStr.addAttribute(.font, value: UIFont.monospacedSystemFont(ofSize: 15, weight: .semibold), range: NSRange(location: 0, length: (macro.trigger as NSString).length))
-                attrStr.addAttribute(.foregroundColor, value: macro.isEnabled ? UIColor.label : .secondaryLabel,
-                                     range: NSRange(location: 0, length: attrStr.length))
-                if !macro.isEnabled {
-                    // Said in words, not only by the dimmed colour.
-                    attrStr.append(NSAttributedString(string: "  Off", attributes: [
-                        .font: UIFont.systemFont(ofSize: 15, weight: .medium),
-                        .foregroundColor: UIColor.secondaryLabel]))
-                }
-
-                cell.textLabel?.attributedText = attrStr
-                cell.imageView?.image = Self.rowIcon("bolt.fill")
-                cell.imageView?.tintColor = .secondaryLabel
-                cell.accessoryType = .disclosureIndicator
-            } else {
-                cell.textLabel?.attributedText = nil
-                cell.textLabel?.text = "Add Macro"
-                cell.textLabel?.textColor = .tintColor
-                cell.imageView?.image = Self.rowIcon("plus.circle.fill")
-                cell.imageView?.tintColor = nil // inherits the accent, dimming with it
-                cell.accessoryType = .none
-            }
-            return cell
-            
-        case .data:
+        case .clearClipboard:
             let cell = plainCell(for: indexPath)
             let count = storedClipboardItemCount()
-            cell.accessoryType = .none
             if count > 0 {
                 cell.textLabel?.text = "Clear Clipboard History (\(count))"
                 cell.textLabel?.textColor = .destructiveText
                 cell.imageView?.tintColor = .destructiveText
-                cell.selectionStyle = .default
             } else {
                 // Also what the row turns into after a clear, so the user
                 // can see it worked.
@@ -367,31 +379,78 @@ final class SettingsViewController: UITableViewController {
         return cell
     }
 
+    /// A cell with a value on the trailing side (`.value1`). Manual
+    /// dequeue, because a registered class always gets the default style.
+    private func valueCell() -> UITableViewCell {
+        let reuseID = "valueCell"
+        let cell = tableView.dequeueReusableCell(withIdentifier: reuseID)
+            ?? UITableViewCell(style: .value1, reuseIdentifier: reuseID)
+        cell.textLabel?.textColor = .label
+        cell.detailTextLabel?.textColor = .secondaryLabel
+        return cell
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // MARK: - Switch Cells
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    private func switchCell(for toggle: Toggle, at indexPath: IndexPath) -> UITableViewCell {
+        let cell = plainCell(for: indexPath)
+        cell.selectionStyle = .none
+
+        let title: String
+        let icon: String
+        let isOn: Bool
+        var isEnabled = true
+        switch toggle {
+        case .haptic:
+            (title, icon, isOn) = ("Haptic Feedback", "hand.tap.fill", config.hapticFeedbackEnabled)
+        case .sound:
+            (title, icon, isOn) = ("Sound Feedback", "speaker.wave.2.fill", config.soundFeedbackEnabled)
+        case .popups:
+            (title, icon, isOn) = ("Key Popups", "character.textbox", config.showKeyPopups)
+        case .split:
+            (title, icon, isOn) = ("Split Keyboard", "rectangle.split.2x1", config.splitsOnWideScreens)
+        case .doubleSpacePeriod:
+            (title, icon, isOn) = ("Double-Space Period", "space", config.typesPeriodOnDoubleSpace)
+        case .shiftAfterPeriod:
+            (title, icon, isOn) = ("Capitalize After Period", "shift", config.shiftsAfterPeriod)
+            // Applies only after the double-space period.
+            isEnabled = config.typesPeriodOnDoubleSpace
+        case .numberPad:
+            (title, icon, isOn) = ("Number Pad for Numbers", "circle.grid.3x3", config.opensNumberPadInNumberFields)
+        case .returnLabel:
+            (title, icon, isOn) = ("Return Key Matches Field", "return", config.returnKeyFollowsField)
+        }
+
+        cell.textLabel?.text = title
+        cell.textLabel?.textColor = isEnabled ? .label : .tertiaryLabel
+        cell.imageView?.image = Self.rowIcon(icon)
+        cell.imageView?.tintColor = isEnabled ? .secondaryLabel : .tertiaryLabel
+
+        let sw = UISwitch()
+        sw.isOn = isOn
+        sw.isEnabled = isEnabled
+        sw.tag = toggle.rawValue
+        sw.addTarget(self, action: #selector(toggleChanged(_:)), for: .valueChanged)
+        cell.accessoryView = sw
+        return cell
+    }
+
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     // MARK: - Alt Scheme Cells
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    /// Builds a cell for one alt-character scheme.
-    ///
-    /// Two tap targets per row (standard iOS detail-button pattern):
-    /// - Tap the row body  → selects this scheme as the active alt layout
-    /// - Tap the ⓘ button → pushes to the per-key customizer
-    private func altSchemeCell(for indexPath: IndexPath, in tableView: UITableView) -> UITableViewCell {
-        // Use .subtitle style for two-line display (name + description).
+    /// A two-line cell (name and description) for one alt-character
+    /// scheme. Tapping it selects the scheme.
+    private func altSchemeCell(for scheme: AltScheme, in tableView: UITableView) -> UITableViewCell {
         // Manual dequeue because UITableView.register always returns .default style.
         let reuseID = "schemeCell"
-        let cell: UITableViewCell
-        if let reused = tableView.dequeueReusableCell(withIdentifier: reuseID) {
-            cell = reused
-        } else {
-            cell = UITableViewCell(style: .subtitle, reuseIdentifier: reuseID)
-        }
+        let cell = tableView.dequeueReusableCell(withIdentifier: reuseID)
+            ?? UITableViewCell(style: .subtitle, reuseIdentifier: reuseID)
 
-        let schemes = AltScheme.allCases
-        let scheme = schemes[indexPath.row]
         let isSelected = (config.altScheme == scheme)
 
-        // ── Text ──────────────────────────────
         cell.textLabel?.text = displayName(for: scheme)
         cell.textLabel?.textColor = .label
         cell.textLabel?.font = .systemFont(ofSize: 17, weight: isSelected ? .semibold : .regular)
@@ -400,14 +459,11 @@ final class SettingsViewController: UITableViewController {
         cell.detailTextLabel?.textColor = .secondaryLabel
         cell.detailTextLabel?.font = .systemFont(ofSize: 13, weight: .regular)
 
-        // ── Selection indicator (leading image) ──
         let iconName = isSelected ? "checkmark.circle.fill" : "circle"
         cell.imageView?.image = Self.rowIcon(iconName, pointSize: 22)
         cell.imageView?.tintColor = isSelected ? nil : .systemGray3 // nil inherits the accent
-
-        // ── Detail button (trailing ⓘ) ───────
-        // Tapping this fires accessoryButtonTappedForRowWith → pushes to per-key customizer
-        cell.accessoryType = .detailButton
+        cell.accessoryType = .none
+        cell.accessibilityTraits = isSelected ? [.button, .selected] : .button
 
         return cell
     }
@@ -428,13 +484,13 @@ final class SettingsViewController: UITableViewController {
         }
     }
 
-    /// Display name for a layout ID (replaces the removed BaseLayouts.all dictionary).
     private func displayName(for id: LayoutID) -> String {
         switch id {
         case .standard: return "Standard"
         case .coding:   return "Coding"
         case .markdown: return "Markdown"
         case .symbols:  return "Symbols"
+        case .numpad:   return "Number Pad"
         }
     }
 
@@ -444,43 +500,40 @@ final class SettingsViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard let section = Section(rawValue: indexPath.section) else { return }
+        guard let row = row(at: indexPath) else { return }
 
-        switch section {
-        case .setup:
+        switch row {
+        case .openSettings:
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 UIApplication.shared.open(url)
             }
 
-        case .layout:
-            let layouts: [LayoutID] = LayoutID.allCases.filter { $0 != .symbols }
-            config.activeLayoutID = layouts[indexPath.row]
+        case .layout(let id):
+            config.activeLayoutID = id
             saveConfig()
-            tableView.reloadSections(IndexSet(integer: section.rawValue), with: .none)
+            // Customize Keys edits the default layout, so its count follows.
+            tableView.reloadSections(IndexSet([Section.layout.rawValue, Section.keys.rawValue]), with: .none)
 
-        case .rows:
-            config.rowMode = RowMode.allCases[indexPath.row]
+        case .altScheme(let scheme):
+            guard config.altScheme != scheme else { return }
+            config.altScheme = scheme
             saveConfig()
-            tableView.reloadSections(IndexSet(integer: section.rawValue), with: .none)
+            tableView.reloadSections(IndexSet(integer: indexPath.section), with: .none)
 
-        case .keyCustomization:
-            // Tap the row body → select this alt-character scheme
-            let schemes = AltScheme.allCases
-            let selected = schemes[indexPath.row]
-            guard config.altScheme != selected else { return }
+        case .customizeKeys:
+            let vc = KeyCustomizationViewController()
+            vc.config = config
+            vc.layoutID = config.activeLayoutID
+            vc.delegate = self
+            navigationController?.pushViewController(vc, animated: true)
 
-            config.altScheme = selected
-            saveConfig()
-            tableView.reloadSections(IndexSet(integer: section.rawValue), with: .none)
+        case .macro(let index):
+            showEditMacro(at: index)
 
-        case .macros:
-            if indexPath.row < config.macros.count {
-                showEditMacro(at: indexPath.row)
-            } else {
-                showAddMacro()
-            }
-            
-        case .data:
+        case .addMacro:
+            showAddMacro()
+
+        case .clearClipboard:
             let count = storedClipboardItemCount()
             guard count > 0 else { return }
             let alert = UIAlertController(
@@ -497,33 +550,9 @@ final class SettingsViewController: UITableViewController {
             })
             present(alert, animated: true)
 
-        default: break
+        case .toggle, .longPress, .theme, .rowMode, .keyHeight, .splitGap:
+            break
         }
-    }
-
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // MARK: - Detail Button (ⓘ) → Per-Key Customizer
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-    override func tableView(_ tableView: UITableView, accessoryButtonTappedForRowWith indexPath: IndexPath) {
-        guard Section(rawValue: indexPath.section) == .keyCustomization else { return }
-
-        // Tapping ⓘ on a scheme row:
-        // 1. Select the tapped scheme (so the customizer shows the right alts)
-        // 2. Push to the per-key customizer
-        let schemes = AltScheme.allCases
-        let tapped = schemes[indexPath.row]
-        if config.altScheme != tapped {
-            config.altScheme = tapped
-            saveConfig()
-            tableView.reloadSections(IndexSet(integer: indexPath.section), with: .none)
-        }
-
-        let vc = KeyCustomizationViewController()
-        vc.config = config
-        vc.layoutID = config.activeLayoutID
-        vc.delegate = self
-        navigationController?.pushViewController(vc, animated: true)
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -531,8 +560,8 @@ final class SettingsViewController: UITableViewController {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     override func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        guard let section = Section(rawValue: indexPath.section) else { return false }
-        return section == .macros && indexPath.row < config.macros.count
+        if case .macro = row(at: indexPath) { return true }
+        return false
     }
 
     override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
@@ -561,17 +590,33 @@ final class SettingsViewController: UITableViewController {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     @objc private func toggleChanged(_ sender: UISwitch) {
-        switch sender.tag {
-        case 0: config.hapticFeedbackEnabled = sender.isOn
-        case 1: config.soundFeedbackEnabled = sender.isOn
-        case 2: config.showKeyPopups = sender.isOn
-        case 3:
-            config.splitsOnWideScreens = sender.isOn
-            // The gap slider only applies while splitting is on.
-            tableView.reloadRows(at: [IndexPath(row: 1, section: Section.wideScreen.rawValue)], with: .none)
-        default: break
+        guard let toggle = Toggle(rawValue: sender.tag) else { return }
+        switch toggle {
+        case .haptic:            config.hapticFeedbackEnabled = sender.isOn
+        case .sound:             config.soundFeedbackEnabled = sender.isOn
+        case .popups:            config.showKeyPopups = sender.isOn
+        case .split:             config.splitsOnWideScreens = sender.isOn
+        case .doubleSpacePeriod: config.typesPeriodOnDoubleSpace = sender.isOn
+        case .shiftAfterPeriod:  config.shiftsAfterPeriod = sender.isOn
+        case .numberPad:         config.opensNumberPadInNumberFields = sender.isOn
+        case .returnLabel:       config.returnKeyFollowsField = sender.isOn
         }
         saveConfig()
+
+        // Rows that only apply while this switch is on.
+        switch toggle {
+        case .split:
+            if let switchRow = indexPath(of: .split) {
+                let gapRow = IndexPath(row: switchRow.row + 1, section: switchRow.section)
+                tableView.reloadRows(at: [gapRow], with: .none)
+            }
+        case .doubleSpacePeriod:
+            if let shiftRow = indexPath(of: .shiftAfterPeriod) {
+                tableView.reloadRows(at: [shiftRow], with: .none)
+            }
+        default:
+            break
+        }
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -638,8 +683,8 @@ final class SettingsViewController: UITableViewController {
 extension SettingsViewController: KeyCustomizationDelegate {
     func keyCustomization(didUpdate overrides: [UserOverride]) {
         config.overrides = overrides
-        // Reload the key customization section to update the footer count
-        tableView.reloadSections(IndexSet(integer: Section.keyCustomization.rawValue), with: .none)
+        // Refresh the "changed" count on the Customize Keys row.
+        tableView.reloadSections(IndexSet(integer: Section.keys.rawValue), with: .none)
     }
 }
 
@@ -714,5 +759,61 @@ final class SliderCell: UITableViewCell {
 
     @objc private func sliderChanged() {
         onValueChanged?(slider.value)
+    }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// MARK: - Segmented Cell
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/// A title on the leading side and a segmented control on the trailing
+/// side, for a choice between two or three options.
+final class SegmentedCell: UITableViewCell {
+    private let titleLabel = UILabel()
+    private let control = UISegmentedControl()
+    var onChange: ((Int) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectionStyle = .none
+
+        titleLabel.font = .systemFont(ofSize: 17, weight: .regular)
+        titleLabel.textColor = .label
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.addTarget(self, action: #selector(changed), for: .valueChanged)
+
+        contentView.addSubview(titleLabel)
+        contentView.addSubview(control)
+
+        NSLayoutConstraint.activate([
+            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            titleLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+
+            control.leadingAnchor.constraint(greaterThanOrEqualTo: titleLabel.trailingAnchor, constant: 12),
+            control.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            control.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            control.topAnchor.constraint(greaterThanOrEqualTo: contentView.topAnchor, constant: 8),
+            control.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -8),
+            contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(title: String, options: [String], selected: Int) {
+        titleLabel.text = title
+        control.accessibilityLabel = title
+        control.removeAllSegments()
+        for (i, option) in options.enumerated() {
+            control.insertSegment(withTitle: option, at: i, animated: false)
+        }
+        control.selectedSegmentIndex = selected
+    }
+
+    @objc private func changed() {
+        onChange?(control.selectedSegmentIndex)
     }
 }

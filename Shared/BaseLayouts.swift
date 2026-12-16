@@ -25,14 +25,14 @@ enum BaseLayouts {
         KeyDefinition(id: "tab",        label: "TAB",                 action: .character("\t"),        altAction: .shiftTab,           style: .utility),
         KeyDefinition(id: "copy",       label: "sf:doc.on.doc",       action: .copy,                   altAction: .copyAndSave,        style: .utility), // no cut: selectedText may be truncated, so cut could delete text it never saved
         KeyDefinition(id: "paste",      label: "sf:doc.on.clipboard", action: .paste,                  altAction: .showClipboardHistory, style: .utility),
-        KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,             altAction: .deleteToLineStart,  style: .utility),
+        KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,             altAction: .deleteToLineStart,  swipeUpAction: .forwardDelete, style: .utility),
 
         // Mode Switcher: Standard -> Coding
         KeyDefinition(id: "switchMode", label: "sf:chevron.left.forwardslash.chevron.right", action: .switchLayout(.coding), style: .utility),
     ], baseHeight: 38, tag: .utility)
 
     static let spacebarRow = LayoutRow(keys: [
-        KeyDefinition(id: "symbols", label: "123",             action: .switchLayout(.symbols), widthMultiplier: 1.3, style: .modifier),
+        KeyDefinition(id: "symbols", label: "123",             action: .switchLayout(.symbols), altAction: .switchLayout(.numpad), widthMultiplier: 1.3, style: .modifier),
         KeyDefinition(id: "globe",   label: "sf:globe",        action: .nextKeyboard,           style: .modifier),
         KeyDefinition(id: "emoji",   label: "sf:face.smiling", action: .showEmojiPicker,        style: .modifier),
         KeyDefinition(id: "space",   label: " ",               action: .space, swipeUpAction: .dismissKeyboard, widthMultiplier: 4.5, style: .spacebar),
@@ -208,7 +208,7 @@ enum BaseLayouts {
         KeyDefinition(id: "tab",        label: "TAB",                 action: .character("\t"),        altAction: .shiftTab,           style: .utility),
         KeyDefinition(id: "copy",       label: "sf:doc.on.doc",       action: .copy,                   altAction: .copyAndSave,        style: .utility), // no cut: selectedText may be truncated, so cut could delete text it never saved
         KeyDefinition(id: "paste",      label: "sf:doc.on.clipboard", action: .paste,                  altAction: .showClipboardHistory, style: .utility),
-        KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,             altAction: .deleteToLineStart,  style: .utility),
+        KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,             altAction: .deleteToLineStart,  swipeUpAction: .forwardDelete, style: .utility),
 
         // Mode Switcher: Coding -> Markdown
         KeyDefinition(id: "switchMode", label: "sf:textformat",       action: .switchLayout(.markdown), style: .utility),
@@ -228,7 +228,7 @@ enum BaseLayouts {
     ], baseHeight: 44, tag: .alpha)
 
     static let codingSpacebarRow = LayoutRow(keys: [
-        KeyDefinition(id: "symbols", label: "#+=",   action: .switchLayout(.symbols), widthMultiplier: 1.2, style: .modifier),
+        KeyDefinition(id: "symbols", label: "#+=",   action: .switchLayout(.symbols), altAction: .switchLayout(.numpad), widthMultiplier: 1.2, style: .modifier),
         KeyDefinition(id: "lbrace",  label: "{",     action: .character("{"),         altAction: .character("[")),
         KeyDefinition(id: "rbrace",  label: "}",     action: .character("}"),         altAction: .character("]")),
         KeyDefinition(id: "space",   label: " ",     action: .space, swipeUpAction: .dismissKeyboard, widthMultiplier: 3.0, style: .spacebar),
@@ -304,11 +304,64 @@ enum BaseLayouts {
                     KeyDefinition(id: "bksp",   label: "sf:delete.left", action: .backspace,        widthMultiplier: 1.5, style: .modifier),
                 ], baseHeight: 44, tag: .alpha),
                 LayoutRow(keys: [
-                    KeyDefinition(id: "abc",     label: "ABC",   action: .switchLayout(.standard), widthMultiplier: 1.3, style: .modifier),
+                    KeyDefinition(id: "abc",     label: "ABC",   action: .switchLayout(.standard), altAction: .switchLayout(.numpad), widthMultiplier: 1.3, style: .modifier),
                     KeyDefinition(id: "globe",   label: "sf:globe", action: .nextKeyboard,         style: .modifier),
-                    KeyDefinition(id: "space",   label: " ",     action: .space,                   widthMultiplier: 4.5, style: .spacebar),
+                    KeyDefinition(id: "space",   label: " ",     action: .space, swipeUpAction: .dismissKeyboard, widthMultiplier: 4.5, style: .spacebar),
                     KeyDefinition(id: "comma",   label: ",",     action: .character(","),           altAction: .character(";")),
                     KeyDefinition(id: "return",  label: "return",action: .returnKey,                widthMultiplier: 1.5, style: .modifier),
+                ], baseHeight: 44, tag: .bottom),
+            ]
+        )
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // MARK: - Number Pad (opened by number fields)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    // Large digit keys with arithmetic around them:
+    //
+    //   +  1  2  3  ⌫
+    //   -  4  5  6  (
+    //   *  7  8  9  )
+    //   /  ,  0  .  =
+    //   ABC  🌐  space  return
+    //
+    // Opened by number fields, or from any layout by swiping down on the
+    // 123 key (#+= on Coding, ABC on Symbols). Swipe down on its own ABC
+    // key goes to Symbols.
+    //
+    // Digits keep the number row's swipe-down symbols from the user's
+    // scheme (3 → # in both, for phone fields). Operators type the ASCII
+    // character that calculators and spreadsheets read; the typographic
+    // form (× ÷ ±) is on swipe down.
+
+    private static func numpadLayout(numberRow: LayoutRow) -> KeyboardLayout {
+        func digit(_ d: String) -> KeyDefinition {
+            numberRow.keys.first { $0.id == d }
+                ?? KeyDefinition(id: d, label: d, action: .character(d))
+        }
+        func op(_ id: String, _ c: String, alt: String? = nil) -> KeyDefinition {
+            KeyDefinition(id: id, label: c, action: .character(c), altAction: alt.map { .character($0) })
+        }
+        return KeyboardLayout(
+            id: .numpad,
+            displayName: "Number Pad",
+            rows: [
+                utilityRow,
+                LayoutRow(keys: [op("plus", "+", alt: "^"), digit("1"), digit("2"), digit("3"),
+                                 KeyDefinition(id: "bksp", label: "sf:delete.left", action: .backspace, style: .modifier)],
+                          baseHeight: 44, tag: .number),
+                LayoutRow(keys: [op("minus", "-", alt: "\u{00B1}"), digit("4"), digit("5"), digit("6"), op("lparen", "(", alt: "[")],
+                          baseHeight: 44, tag: .alpha),
+                LayoutRow(keys: [op("star", "*", alt: "\u{00D7}"), digit("7"), digit("8"), digit("9"), op("rparen", ")", alt: "]")],
+                          baseHeight: 44, tag: .alpha),
+                LayoutRow(keys: [op("slash", "/", alt: "\u{00F7}"), op("comma", ","), digit("0"), op("period", "."), op("eq", "=", alt: "%")],
+                          baseHeight: 44, tag: .alpha),
+                LayoutRow(keys: [
+                    KeyDefinition(id: "abc",    label: "ABC",      action: .switchLayout(.standard), altAction: .switchLayout(.symbols), widthMultiplier: 1.3, style: .modifier),
+                    KeyDefinition(id: "globe",  label: "sf:globe", action: .nextKeyboard,            style: .modifier),
+                    KeyDefinition(id: "space",  label: " ",        action: .space, swipeUpAction: .dismissKeyboard, widthMultiplier: 3.0, style: .spacebar),
+                    KeyDefinition(id: "return", label: "return",   action: .returnKey,               widthMultiplier: 1.5, style: .modifier),
                 ], baseHeight: 44, tag: .bottom),
             ]
         )
@@ -359,6 +412,18 @@ enum BaseLayouts {
     ///   - id: Which layout (standard, coding, markdown, symbols)
     ///   - rowMode: Six-row (utility always visible) or five-row (utility toggleable)
     ///   - altScheme: Which alt-character mapping to use on swipe-down / long-press
+    /// Returns a copy whose return key shows `label` instead of its own.
+    static func relabellingReturn(_ layout: KeyboardLayout, to label: String) -> KeyboardLayout {
+        KeyboardLayout(id: layout.id, displayName: layout.displayName, rows: layout.rows.map { row in
+            LayoutRow(keys: row.keys.map { key in
+                guard key.id == "return" else { return key }
+                return KeyDefinition(id: key.id, label: label, action: key.action,
+                                     altAction: key.altAction, swipeUpAction: key.swipeUpAction,
+                                     widthMultiplier: key.widthMultiplier, style: key.style)
+            }, baseHeight: row.baseHeight, tag: row.tag)
+        })
+    }
+
     static func layout(for id: LayoutID, rowMode: RowMode, altScheme: AltScheme = .familiar) -> KeyboardLayout {
         var layout: KeyboardLayout
 
@@ -367,6 +432,7 @@ enum BaseLayouts {
         case .coding:   layout = codingLayout(scheme: altScheme)
         case .markdown: layout = markdownLayout(scheme: altScheme)
         case .symbols:  layout = symbolsLayout(numberRow: typingRows(for: altScheme).number)
+        case .numpad:   layout = numpadLayout(numberRow: typingRows(for: altScheme).number)
         }
 
         // In 5-row mode, inject the utility toggle button into the spacebar row

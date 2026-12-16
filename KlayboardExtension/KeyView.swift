@@ -23,6 +23,7 @@ final class KeyView: UIView {
         self.currentShiftState = shiftState
         super.init(frame: .zero)
         setupAppearance()
+        observeAppearance()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -59,12 +60,40 @@ final class KeyView: UIView {
 
         updateLabelContent()
 
-        if let alt = definition.altAction, case .character(let c) = alt {
-            altLabel.text = c
-            altLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
-            altLabel.textColor = UIColor.secondaryLabel
+        if Self.swipeDownHint(for: definition.altAction, traits: traitCollection) != nil {
             altLabel.textAlignment = .right
             addSubview(altLabel)
+            refreshSwipeDownHint()
+        }
+    }
+
+    /// The small corner label for a key's swipe-down action: the
+    /// character it types, or a sign for the layer it opens.
+    /// Rebuilt when the appearance changes: an image hint is drawn in a
+    /// fixed colour, unlike text.
+    private func refreshSwipeDownHint() {
+        altLabel.attributedText = Self.swipeDownHint(for: definition.altAction, traits: traitCollection)
+    }
+
+    private static func swipeDownHint(for alt: KeyAction?, traits: UITraitCollection) -> NSAttributedString? {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 12, weight: .regular),
+            .foregroundColor: UIColor.secondaryLabel,
+        ]
+        switch alt {
+        case .character(let c):
+            return NSAttributedString(string: c, attributes: attributes)
+        case .switchLayout(.numpad):
+            let config = UIImage.SymbolConfiguration(pointSize: 9, weight: .medium)
+            guard let image = UIImage(systemName: "circle.grid.3x3.fill", withConfiguration: config)?
+                .withTintColor(UIColor.secondaryLabel.resolvedColor(with: traits), renderingMode: .alwaysOriginal) else { return nil }
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            return NSAttributedString(attachment: attachment)
+        case .switchLayout(.symbols):
+            return NSAttributedString(string: "#", attributes: attributes)
+        default:
+            return nil
         }
     }
 
@@ -177,9 +206,13 @@ final class KeyView: UIView {
         }
     }
 
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-        super.traitCollectionDidChange(previous)
-        applyStyle(definition.style, highlighted: false)
-        updateLabelContent()
+    /// Light and dark colours are set by hand, so they are redrawn when
+    /// the appearance changes (the system or the keyboard's own theme).
+    private func observeAppearance() {
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (key: KeyView, _: UITraitCollection) in
+            key.applyStyle(key.definition.style, highlighted: false)
+            key.updateLabelContent()
+            key.refreshSwipeDownHint()
+        }
     }
 }

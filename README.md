@@ -9,7 +9,9 @@ Stripped of RAM-heavy predictive AI and aggressive auto-correct, Klayboard guara
 * **Deterministic Typing Engine:** No AI, no aggressive autocorrect, no lag. Pure, instant input.
 * **Advanced Gestures:** Swipe down on any alpha key for instant symbol input, or swipe up on a letter for its capital (lowercase while caps lock is on). Swipe up on the spacebar to dismiss the keyboard instantly, bypassing the iOS bezel deadzone.
 * **Local Text Expansion (Macros):** A customizable utility row allows you to trigger instant text expansions (e.g., Markdown snippets, code blocks, or email templates) completely offline.
-* **Precision Cursor Control:** Dedicated keys for word-by-word and character-by-character cursor navigation, plus line-deletion tools.
+* **Precision Cursor Control:** Dedicated keys for word-by-word and character-by-character cursor navigation, plus line-deletion tools and forward delete (swipe up on the delete-word key). Hold the spacebar for a trackpad: slide sideways to move by characters, up or down to move by lines.
+* **Field-Aware:** Number and code fields open a large number pad with arithmetic keys (swipe down on 123 opens it anywhere), and the return key shows the field's action (Send, Search, Go…). Each can be switched off.
+* **Light & Dark:** Keys follow the system appearance, or stay light or dark.
 * **Dynamic Architectures:** Switch seamlessly between a 6-row layout (with a dedicated number row) and a 5-row "Compact" layout (with a hideable utility row).
 * **Developer & Writer Layouts:** Built-in layouts optimized for QWERTY, Coding, Markdown, and advanced Symbols.
 * **Customizable Ergonomics:** Adjustable keyboard height, long-press duration sliders, and toggles for haptic/audio feedback.

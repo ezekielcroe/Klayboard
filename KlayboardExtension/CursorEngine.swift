@@ -112,6 +112,15 @@ final class CursorEngine {
         }
     }
 
+    /// Deletes the character after the cursor. The keyboard API can only
+    /// delete backwards, so the cursor steps over the character first.
+    /// Offsets count Characters, as the word moves do.
+    func deleteForward(proxy: UITextDocumentProxy) {
+        guard let after = proxy.documentContextAfterInput, !after.isEmpty else { return }
+        proxy.adjustTextPosition(byCharacterOffset: 1)
+        proxy.deleteBackward()
+    }
+
     /// Deletes everything from cursor to the beginning of the current line.
     func deleteToLineStart(proxy: UITextDocumentProxy) {
         guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return }
@@ -181,5 +190,89 @@ final class CursorEngine {
         }
         // Re-insert toggled word + original trailing characters
         proxy.insertText(toggled + trailing)
+    }
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// MARK: - Line Navigation
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/// Moves the cursor up and down lines for the space bar trackpad.
+///
+/// The keyboard can't see how the host wraps text, so a "line" is the
+/// text between line breaks. Moving up from the first line goes to its
+/// start, and down from the last line to its end, as on a Mac.
+///
+/// It works on a copy of the text around the cursor, taken when the
+/// trackpad starts and kept in step with every move. The document proxy's
+/// own copy can lag a quick run of moves, so it is read only once.
+struct LineNavigator {
+    private let text: [Character]
+    private(set) var cursor: Int
+    /// The column vertical moves aim for. Kept across a run of vertical
+    /// moves, so passing a short line doesn't pull the cursor left for
+    /// good; a sideways move resets it.
+    private var preferredColumn: Int?
+    /// False once a sideways move left the known text: the copy no
+    /// longer says where the cursor is.
+    private(set) var isInStep = true
+
+    init(before: String, after: String) {
+        let b = Array(before)
+        text = b + Array(after)
+        cursor = b.count
+    }
+
+    /// Records a sideways move the trackpad has already sent.
+    mutating func movedSideways(by offset: Int) {
+        cursor += offset
+        preferredColumn = nil
+        if cursor < 0 || cursor > text.count { isInStep = false }
+    }
+
+    /// The offset that moves the cursor one line up (or down), applied to
+    /// the copy. 0 when there is nowhere to go.
+    mutating func lineOffset(up: Bool) -> Int {
+        guard isInStep else { return 0 }
+        let lineStart = startOfLine(endingAt: cursor)
+        let column = preferredColumn ?? (cursor - lineStart)
+        preferredColumn = column
+
+        let target: Int
+        if up {
+            if lineStart == 0 {
+                target = 0
+            } else {
+                let previousEnd = lineStart - 1          // the line break
+                let previousStart = startOfLine(endingAt: previousEnd)
+                target = previousStart + min(column, previousEnd - previousStart)
+            }
+        } else {
+            let lineEnd = endOfLine(from: cursor)
+            if lineEnd == text.count {
+                target = text.count
+            } else {
+                let nextStart = lineEnd + 1
+                let nextEnd = endOfLine(from: nextStart)
+                target = nextStart + min(column, nextEnd - nextStart)
+            }
+        }
+        let offset = target - cursor
+        cursor = target
+        return offset
+    }
+
+    /// Index just after the last line break before `index`, or 0.
+    private func startOfLine(endingAt index: Int) -> Int {
+        var i = index
+        while i > 0, !text[i - 1].isNewline { i -= 1 }
+        return i
+    }
+
+    /// Index of the first line break at or after `index`, or the end.
+    private func endOfLine(from index: Int) -> Int {
+        var i = index
+        while i < text.count, !text[i].isNewline { i += 1 }
+        return i
     }
 }
