@@ -25,7 +25,7 @@ Every version 2 feature has to pass all three rules. A feature that breaks one i
 |---|---|
 | Holding then sliding: the accent picker, the space bar trackpad | Is part of tap and hold. Stays. |
 | Double space types ". ", and turns shift on after it | Each becomes a separate option in Settings (built 16 December 2026, both on by default for now). The default for new users is still open (see "Open questions"). |
-| The space bar trackpad moving between lines | Is part of tap and hold: dragging up or down moves a line, sideways moves a character. Built 16 December 2026. |
+| The space bar trackpad moving between lines | Is part of tap and hold: dragging up or down moves a line, sideways moves a character. Built 16 December 2026. Because the space bar sits at the bottom of the screen, holding the finger a little below where the trackpad started keeps moving down a line at a time, faster further down (17 December 2026). |
 | Letter statistics deciding near-misses between neighbouring keys, and how far space and return reach into the letter row | Stays. This handles fingers landing between keys. It acts before a character appears and never changes a word or what you meant. |
 
 ### Out of scope
@@ -57,7 +57,7 @@ Each key has four slots. Planned slots are in *italics*. "Assignable" means you 
 | Backspace | delete one character | *assignable, e.g. delete word* | repeat; becomes word delete after about a second | *assignable, e.g. delete to line start* |
 | Return | return; *label follows the field (Send, Search, Go)* | *assignable* | — | *assignable* |
 | Shift | shift; double tap for caps lock | *assignable* | — | *assignable* |
-| 123, emoji | switch layer, emoji panel | number pad on 123 (built); *assignable* on emoji | — | *assignable* |
+| 123, emoji | number pad (123), emoji panel | Symbols on 123 (built); *assignable* on emoji | — | *assignable* |
 | Word jump « » | move one word | move one character | — | *move one line up (« ) or down (» )* |
 | Other utility keys (Aa, TAB, copy, paste, delete word, layout switch) | their action | their second action (bold, shift-tab, copy and save, clipboard history, delete to line start) | — | *assignable* |
 
@@ -81,7 +81,7 @@ Each key has four slots. Planned slots are in *italics*. "Assignable" means you 
 ### 2.0.2 The keyboard reads the text field
 
 **Status: partly built (16 December 2026).**
-- Built: the number pad (number, decimal and one-time-code fields; ABC returns to letters, 123 brings the pad back). It is also a layer you can open anywhere: swipe down on 123 (#+= on Coding, ABC on Symbols); swipe down on the pad's ABC goes to Symbols. Holding these keys does nothing extra, so a slow tap still switches normally. Also built: the return label, and a dark keyboard when the field asks for one (with the theme on Automatic). Each has a switch in Settings → Text Fields, on by default.
+- Built: the number pad (number, decimal and one-time-code fields; ABC returns to letters). It is also a layer you can open anywhere by tapping 123; swipe down on 123 opens Symbols instead. Coding's #+= key became a 123 key that works the same way. From the pad, swipe down on ABC for Symbols, and from Symbols, swipe down on ABC for the pad. Holding these keys does nothing extra, so a slow tap still switches normally. VoiceOver offers the swipe as an action on each key. (Changed 17 December 2026: the pad was first on the swipe and Symbols on the tap, which felt backwards in use.) Also built: the return label, and a dark keyboard when the field asks for one (with the theme on Automatic). Each has a switch in Settings → Text Fields, on by default.
 - Not built: email and URL keys (judged unnecessary, since swipe down already reaches `@ . /`), and password-field handling.
 - iOS never shows a custom keyboard in phone fields, so those keep the iOS keypad whatever Klayboard does.
 - The number pad decision is made when a field starts or stops being numeric. `documentIdentifier` can't be used to tell fields apart: some hosts return nil, which traps in Swift.

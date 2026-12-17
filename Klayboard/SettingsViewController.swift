@@ -191,7 +191,7 @@ final class SettingsViewController: UITableViewController {
         case .typing:
             return "Tap space twice after a word to type a period and a space. Capitalize After Period then turns on Shift for the next letter. Long Press sets how long you hold a key to open its accents."
         case .textFields:
-            return "Number and verification-code fields open a number pad; tap ABC for letters and 123 to come back. (Phone fields always use the iOS keypad.) In any field, swipe down on 123 to open the number pad. The return key shows what the field does, such as Send, Search or Go."
+            return "Number and verification-code fields open the number pad, and ABC switches to letters. (Phone fields always use the iOS keypad.) In any field, tap 123 for the number pad or swipe down on it for symbols. The return key shows what the field does, such as Send, Search or Go."
         case .appearance:
             return "Automatic follows your iPhone's appearance, and goes dark when an app asks for a dark keyboard."
         case .size:

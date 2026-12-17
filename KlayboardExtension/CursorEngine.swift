@@ -201,12 +201,23 @@ final class CursorEngine {
 ///
 /// The keyboard can't see how the host wraps text, so a "line" is the
 /// text between line breaks. Moving up from the first line goes to its
-/// start, and down from the last line to its end, as on a Mac.
+/// start, as on a Mac.
 ///
 /// It works on a copy of the text around the cursor, taken when the
 /// trackpad starts and kept in step with every move. The document proxy's
 /// own copy can lag a quick run of moves, so it is read only once.
+///
+/// Fields report the text after the cursor only to the end of its line,
+/// so the copy rarely shows the line below. Moving down past the copy
+/// becomes an `UnseenLineStep` for the keyboard to carry out.
 struct LineNavigator {
+    enum Step: Equatable {
+        /// Move by this offset; the copy covers it.
+        case move(Int)
+        /// The next line lies past the copy.
+        case intoUnseenLine(UnseenLineStep)
+    }
+
     private let text: [Character]
     private(set) var cursor: Int
     /// The column vertical moves aim for. Kept across a run of vertical
@@ -217,10 +228,11 @@ struct LineNavigator {
     /// longer says where the cursor is.
     private(set) var isInStep = true
 
-    init(before: String, after: String) {
+    init(before: String, after: String, preferredColumn: Int? = nil) {
         let b = Array(before)
         text = b + Array(after)
         cursor = b.count
+        self.preferredColumn = preferredColumn
     }
 
     /// Records a sideways move the trackpad has already sent.
@@ -230,10 +242,11 @@ struct LineNavigator {
         if cursor < 0 || cursor > text.count { isInStep = false }
     }
 
-    /// The offset that moves the cursor one line up (or down), applied to
-    /// the copy. 0 when there is nowhere to go.
-    mutating func lineOffset(up: Bool) -> Int {
-        guard isInStep else { return 0 }
+    /// One line up (or down), applied to the copy. `.move(0)` when there
+    /// is nowhere to go. After `.intoUnseenLine` the copy is out of step:
+    /// make a new navigator once the field reports the new line.
+    mutating func step(up: Bool) -> Step {
+        guard isInStep else { return .move(0) }
         let lineStart = startOfLine(endingAt: cursor)
         let column = preferredColumn ?? (cursor - lineStart)
         preferredColumn = column
@@ -250,7 +263,11 @@ struct LineNavigator {
         } else {
             let lineEnd = endOfLine(from: cursor)
             if lineEnd == text.count {
-                target = text.count
+                isInStep = false
+                return .intoUnseenLine(UnseenLineStep(
+                    offset: lineEnd - cursor + 1,
+                    column: column,
+                    textAtLineEnd: String(text[max(0, lineEnd - 16)..<lineEnd])))
             } else {
                 let nextStart = lineEnd + 1
                 let nextEnd = endOfLine(from: nextStart)
@@ -259,7 +276,7 @@ struct LineNavigator {
         }
         let offset = target - cursor
         cursor = target
-        return offset
+        return .move(offset)
     }
 
     /// Index just after the last line break before `index`, or 0.
@@ -274,5 +291,40 @@ struct LineNavigator {
         var i = index
         while i < text.count, !text[i].isNewline { i += 1 }
         return i
+    }
+}
+
+/// Moving the cursor down into a line the field hasn't reported.
+///
+/// The keyboard moves by `offset`, to the end of the line and over the
+/// line break, then waits for the field to report the text around the
+/// cursor. Once the text before it ends in a line break, the cursor is at
+/// the start of the next line and `columnOffset(after:)` finishes the
+/// move. If it never does, there was no next line: at the end of the
+/// document the move stopped at the line end, and `correction(before:)`
+/// undoes a step into text the field hadn't shown.
+struct UnseenLineStep: Equatable {
+    let offset: Int
+    /// The column to land on in the next line.
+    let column: Int
+    /// The last characters before the line end, as the copy had them.
+    let textAtLineEnd: String
+
+    /// Whether the cursor has crossed into the next line.
+    func hasCrossed(before: String) -> Bool {
+        before.last?.isNewline == true
+    }
+
+    /// The move from the start of the next line to the column, clamped
+    /// to the line's length.
+    func columnOffset(after: String) -> Int {
+        let lineLength = after.firstIndex(where: \.isNewline).map { after.distance(from: after.startIndex, to: $0) } ?? after.count
+        return min(column, lineLength)
+    }
+
+    /// The move that undoes the step when it didn't cross a line break.
+    func correction(before: String) -> Int {
+        if hasCrossed(before: before) || before.hasSuffix(textAtLineEnd) { return 0 }
+        return -1
     }
 }

@@ -123,13 +123,15 @@ struct NumberPadLayoutTests {
         #expect(layout.rows.flatMap(\.keys).first { $0.id == "return" }?.label == "⏎")
     }
 
-    /// The number pad is a layer of its own, reached by swiping down on
-    /// the key that opens Symbols, from every layout.
+    /// Tapping 123 opens the number pad on every letters layout; swiping
+    /// down on it opens Symbols.
     @Test(arguments: [LayoutID.standard, .coding, .markdown])
-    func swipeDownOnTheSymbolsKeyOpensTheNumberPad(id: LayoutID) {
+    func tapOn123OpensTheNumberPadAndSwipeOpensSymbols(id: LayoutID) {
         let key = BaseLayouts.layout(for: id, rowMode: .sixRows).rows.flatMap(\.keys).first { $0.id == "symbols" }
-        #expect(key?.action == .switchLayout(.symbols))
-        #expect(key?.altAction == .switchLayout(.numpad))
+        #expect(key?.label == "123")
+        #expect(key?.action == .switchLayout(.numpad))
+        #expect(key?.altAction == .switchLayout(.symbols))
+        #expect(key?.accessibilityName == "number pad")
     }
 
     @Test func symbolsAndNumberPadSwipeToEachOther() {
@@ -156,5 +158,51 @@ struct ToolsRowTests {
     func everySpaceBarDismissesOnSwipeUp(id: LayoutID) {
         let space = BaseLayouts.layout(for: id, rowMode: .sixRows).rows.flatMap(\.keys).first { $0.id == "space" }
         #expect(space?.swipeUpAction == .dismissKeyboard)
+    }
+}
+
+@Suite("Trackpad movement")
+struct TrackpadMotionTests {
+    @Test func sidewaysTravelMovesByCharacters() {
+        var motion = TrackpadMotion(originY: 0)
+        let steps = motion.move(dx: TrackpadMotion.pointsPerCharacter * 3 + 1, dy: 0)
+        #expect(steps.characters == 3)
+        #expect(steps.lines == 0)
+    }
+
+    @Test func upwardTravelMovesByLines() {
+        var motion = TrackpadMotion(originY: 0)
+        let steps = motion.move(dx: 0, dy: -TrackpadMotion.pointsPerLine * 2)
+        #expect(steps.lines == -2)
+    }
+
+    /// Small movements that wobble sideways must not eat vertical progress
+    /// (the reason the old trackpad felt slow going up).
+    @Test func jitterDoesNotSlowVerticalMovement() {
+        var motion = TrackpadMotion(originY: 0)
+        var lines = 0
+        for i in 0..<16 {
+            // 2pt up per event with a 3pt sideways wobble back and forth.
+            lines += motion.move(dx: i.isMultiple(of: 2) ? 3 : -3, dy: -2).lines
+        }
+        #expect(lines == -2)
+    }
+
+    @Test func verticalDragDoesNotDriftSideways() {
+        var motion = TrackpadMotion(originY: 0)
+        var characters = 0
+        for _ in 0..<20 {
+            // Up a line in total every 4 events, drifting 2pt right each time.
+            characters += motion.move(dx: 2, dy: -TrackpadMotion.pointsPerLine / 4).characters
+        }
+        #expect(characters == 0)
+    }
+
+    @Test func holdingBelowTheStartRepeatsDownward() {
+        let motion = TrackpadMotion(originY: 100)
+        #expect(motion.downRepeatInterval(atY: 100) == nil)
+        #expect(motion.downRepeatInterval(atY: 60) == nil)
+        #expect(motion.downRepeatInterval(atY: 100 + TrackpadMotion.downZone) == TrackpadMotion.downRepeatInterval)
+        #expect(motion.downRepeatInterval(atY: 100 + TrackpadMotion.fastDownZone) == TrackpadMotion.fastDownRepeatInterval)
     }
 }

@@ -118,59 +118,104 @@ struct LineNavigatorTests {
     @Test func upKeepsTheColumn() {
         var nav = navigator("hello\nwor|ld")
         // From column 3 of "world" to column 3 of "hello": back 3 + 1 + 2.
-        #expect(nav.lineOffset(up: true) == -6)
+        #expect(nav.step(up: true).offset == -6)
         #expect(nav.cursor == 3)
     }
 
     @Test func downKeepsTheColumn() {
         var nav = navigator("he|llo\nworld")
-        #expect(nav.lineOffset(up: false) == 6)
+        #expect(nav.step(up: false).offset == 6)
         #expect(nav.cursor == 8)
     }
 
     @Test func shortLineClampsThenTheColumnComesBack() {
         var nav = navigator("long line\nab\nlong li|ne")
-        _ = nav.lineOffset(up: true)
+        _ = nav.step(up: true).offset
         #expect(nav.cursor == 12)          // end of "ab"
-        _ = nav.lineOffset(up: true)
+        _ = nav.step(up: true).offset
         #expect(nav.cursor == 7)           // column 7 of "long line"
     }
 
     @Test func sidewaysMoveResetsTheColumn() {
         var nav = navigator("abcdef\nabcdef\nabc|def")
-        _ = nav.lineOffset(up: true)       // column 3
+        _ = nav.step(up: true).offset       // column 3
         nav.movedSideways(by: -2)          // column 1
-        _ = nav.lineOffset(up: true)
+        _ = nav.step(up: true).offset
         #expect(nav.cursor == 1)
     }
 
     @Test func upFromTheFirstLineGoesToItsStart() {
         var nav = navigator("one li|ne")
-        #expect(nav.lineOffset(up: true) == -6)
-        #expect(nav.lineOffset(up: true) == 0)
+        #expect(nav.step(up: true).offset == -6)
+        #expect(nav.step(up: true).offset == 0)
     }
 
-    @Test func downFromTheLastLineGoesToItsEnd() {
-        var nav = navigator("one li|ne")
-        #expect(nav.lineOffset(up: false) == 2)
-        #expect(nav.lineOffset(up: false) == 0)
+    /// Fields report the text after the cursor only to the end of its
+    /// line, so moving down past it steps over the line break unseen.
+    @Test func downPastTheKnownTextStepsIntoAnUnseenLine() {
+        var nav = navigator("first\nse|cond")
+        let step = nav.step(up: false)
+        #expect(step == .intoUnseenLine(UnseenLineStep(offset: 5, column: 2, textAtLineEnd: "first\nsecond")))
+        #expect(!nav.isInStep)
+    }
+
+    @Test func aResumedNavigatorKeepsItsColumn() {
+        var nav = LineNavigator(before: "long line\n", after: "ab\nlong line", preferredColumn: 7)
+        #expect(nav.step(up: false).offset == 10)   // column 7 of the last line
     }
 
     @Test func windowsLineBreaksCountAsOneCharacter() {
         var nav = navigator("ab\r\ncd|")
-        #expect(nav.lineOffset(up: true) == -3)
+        #expect(nav.step(up: true).offset == -3)
     }
 
     @Test func emptyLinesAreStepsToo() {
         var nav = navigator("abc\n\nab|c")
-        #expect(nav.lineOffset(up: true) == -3)   // onto the empty line
-        #expect(nav.lineOffset(up: true) == -2)   // column 2 of "abc"
+        #expect(nav.step(up: true).offset == -3)   // onto the empty line
+        #expect(nav.step(up: true).offset == -2)   // column 2 of "abc"
     }
 
     @Test func leavingTheKnownTextStopsLineMoves() {
         var nav = navigator("ab|")
         nav.movedSideways(by: 5)
         #expect(!nav.isInStep)
-        #expect(nav.lineOffset(up: true) == 0)
+        #expect(nav.step(up: true).offset == 0)
+    }
+}
+
+extension LineNavigator.Step {
+    /// The offset of a step the copy covers; nil for an unseen line.
+    var offset: Int? {
+        if case .move(let offset) = self { return offset }
+        return nil
+    }
+}
+
+@Suite("Moving into an unseen line")
+struct UnseenLineStepTests {
+    private let step = UnseenLineStep(offset: 4, column: 3, textAtLineEnd: "hello")
+
+    @Test func aLineBreakBeforeTheCursorMeansItCrossed() {
+        #expect(step.hasCrossed(before: "hello\n"))
+        #expect(!step.hasCrossed(before: "hello"))
+    }
+
+    @Test func theColumnIsClampedToTheNewLine() {
+        #expect(step.columnOffset(after: "world") == 3)
+        #expect(step.columnOffset(after: "ab") == 2)
+        #expect(step.columnOffset(after: "ab\nmore") == 2)
+        #expect(step.columnOffset(after: "") == 0)
+    }
+
+    /// At the end of the document the step stops at the line end, which
+    /// is where a Mac puts the cursor too.
+    @Test func theLastLineKeepsTheCursorAtItsEnd() {
+        #expect(step.correction(before: "say hello") == 0)
+    }
+
+    /// A field that reported nothing after the cursor may have had more
+    /// of the line there; a step into it is undone.
+    @Test func aStepIntoTheLineIsUndone() {
+        #expect(step.correction(before: "hellox") == -1)
     }
 }

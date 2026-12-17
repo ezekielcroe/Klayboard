@@ -32,7 +32,7 @@ enum BaseLayouts {
     ], baseHeight: 38, tag: .utility)
 
     static let spacebarRow = LayoutRow(keys: [
-        KeyDefinition(id: "symbols", label: "123",             action: .switchLayout(.symbols), altAction: .switchLayout(.numpad), widthMultiplier: 1.3, style: .modifier),
+        KeyDefinition(id: "symbols", label: "123",             action: .switchLayout(.numpad), altAction: .switchLayout(.symbols), widthMultiplier: 1.3, style: .modifier),
         KeyDefinition(id: "globe",   label: "sf:globe",        action: .nextKeyboard,           style: .modifier),
         KeyDefinition(id: "emoji",   label: "sf:face.smiling", action: .showEmojiPicker,        style: .modifier),
         KeyDefinition(id: "space",   label: " ",               action: .space, swipeUpAction: .dismissKeyboard, widthMultiplier: 4.5, style: .spacebar),
@@ -228,7 +228,7 @@ enum BaseLayouts {
     ], baseHeight: 44, tag: .alpha)
 
     static let codingSpacebarRow = LayoutRow(keys: [
-        KeyDefinition(id: "symbols", label: "#+=",   action: .switchLayout(.symbols), altAction: .switchLayout(.numpad), widthMultiplier: 1.2, style: .modifier),
+        KeyDefinition(id: "symbols", label: "123",   action: .switchLayout(.numpad), altAction: .switchLayout(.symbols), widthMultiplier: 1.2, style: .modifier),
         KeyDefinition(id: "lbrace",  label: "{",     action: .character("{"),         altAction: .character("[")),
         KeyDefinition(id: "rbrace",  label: "}",     action: .character("}"),         altAction: .character("]")),
         KeyDefinition(id: "space",   label: " ",     action: .space, swipeUpAction: .dismissKeyboard, widthMultiplier: 3.0, style: .spacebar),
@@ -326,9 +326,9 @@ enum BaseLayouts {
     //   /  ,  0  .  =
     //   ABC  🌐  space  return
     //
-    // Opened by number fields, or from any layout by swiping down on the
-    // 123 key (#+= on Coding, ABC on Symbols). Swipe down on its own ABC
-    // key goes to Symbols.
+    // Opened by number fields, or by tapping 123 on any letters layout
+    // (swipe down on 123 opens Symbols instead). Swipe down on its own ABC
+    // key goes to Symbols, and on Symbols' ABC back here.
     //
     // Digits keep the number row's swipe-down symbols from the user's
     // scheme (3 → # in both, for phone fields). Operators type the ASCII
