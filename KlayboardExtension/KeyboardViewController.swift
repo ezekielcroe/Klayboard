@@ -27,6 +27,12 @@ final class KeyboardViewController: UIInputViewController {
     // ── Trackpad lines ─────────────────────────
     /// Set while the space bar trackpad is active.
     private var lineNavigator: LineNavigator?
+    /// Set while waiting for the field to report a line moved down into.
+    private var unseenLineStep: UnseenLineStep?
+    /// Line moves asked for during that wait, made once it ends.
+    private var queuedLineMoves = 0
+    private static let unseenLinePollInterval: TimeInterval = 0.025
+    private static let unseenLinePollLimit = 6
 
     // ── Caps lock ──────────────────────────────
     /// Shift → caps lock only if the second tap lands within this window.
@@ -429,11 +435,6 @@ final class KeyboardViewController: UIInputViewController {
             case .standard where current == .symbols || current == .numpad:
                 // ABC: back to the letters layout in use before.
                 target = lettersLayoutID
-            case .symbols where current != .numpad
-                                && fieldTraits.wantsNumberPad && config.opensNumberPadInNumberFields:
-                // In a number field, 123 brings the number pad back.
-                // (From the number pad itself, Symbols stays reachable.)
-                target = .numpad
             default:
                 target = requested
             }
@@ -642,16 +643,81 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Moves the cursor up (negative) or down by whole lines.
     private func moveCursor(byLines lines: Int) {
-        guard lines != 0, var navigator = lineNavigator else { return }
+        guard lines != 0 else { return }
+        if unseenLineStep != nil {
+            queuedLineMoves += lines
+            return
+        }
+        guard var navigator = lineNavigator else { return }
         if !navigator.isInStep { navigator = makeLineNavigator() }
+
         var offset = 0
-        for _ in 0..<abs(lines) {
-            offset += navigator.lineOffset(up: lines < 0)
+        var remaining = lines
+        var unseen: UnseenLineStep?
+        while remaining != 0 && unseen == nil {
+            switch navigator.step(up: remaining < 0) {
+            case .move(let lineOffset): offset += lineOffset
+            case .intoUnseenLine(let step): unseen = step
+            }
+            remaining -= remaining.signum()
         }
         lineNavigator = navigator
-        guard offset != 0 else { return }
-        textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
-        playHaptic()
+
+        if offset != 0 {
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            playHaptic()
+        }
+        if let unseen {
+            queuedLineMoves = remaining
+            stepIntoUnseenLine(unseen)
+        }
+    }
+
+    /// Steps over the line break, then waits for the field to report the
+    /// new line before moving along it to the column.
+    private func stepIntoUnseenLine(_ step: UnseenLineStep) {
+        unseenLineStep = step
+        let startBefore = textDocumentProxy.documentContextBeforeInput ?? ""
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: step.offset)
+        pollUnseenLine(step, startBefore: startBefore, attempt: 1)
+    }
+
+    private func pollUnseenLine(_ step: UnseenLineStep, startBefore: String, attempt: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.unseenLinePollInterval) { [weak self] in
+            guard let self else { return }
+            let before = self.textDocumentProxy.documentContextBeforeInput ?? ""
+            let after = self.textDocumentProxy.documentContextAfterInput ?? ""
+            let crossed = before != startBefore && step.hasCrossed(before: before)
+            if !crossed && attempt < Self.unseenLinePollLimit {
+                self.pollUnseenLine(step, startBefore: startBefore, attempt: attempt + 1)
+                return
+            }
+
+            let finalMove = crossed ? step.columnOffset(after: after) : step.correction(before: before)
+            if finalMove != 0 {
+                self.textDocumentProxy.adjustTextPosition(byCharacterOffset: finalMove)
+            }
+            if crossed { self.playHaptic() }
+            self.unseenLineStep = nil
+
+            // The field's copy lags the final move, so apply it to the
+            // new navigator's text by hand.
+            guard self.lineNavigator != nil else {
+                self.queuedLineMoves = 0
+                return
+            }
+            let text = Array(before + after)
+            let cursor = min(max(before.count + finalMove, 0), text.count)
+            self.lineNavigator = LineNavigator(before: String(text[..<cursor]),
+                                               after: String(text[cursor...]),
+                                               preferredColumn: step.column)
+            let queued = self.queuedLineMoves
+            self.queuedLineMoves = 0
+            // Past the last line, further moves down have nowhere to go.
+            if queued < 0 || (queued > 0 && crossed) {
+                self.moveCursor(byLines: queued)
+            }
+        }
     }
 
     /// textDidChange / selectionDidChange fire for external edits and cursor

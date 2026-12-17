@@ -51,18 +51,16 @@ final class KeyboardRenderView: UIView {
     /// mode constantly. The system keyboard uses ~0.5s.
     private let spacebarCursorDelay: TimeInterval = 0.45
 
-    /// Horizontal points of finger travel per one character of cursor
-    /// movement in trackpad mode.
-    private let pointsPerCursorStep: CGFloat = 7.5
-
-    /// Vertical points of finger travel per line in trackpad mode. Larger
-    /// than a character step so a sideways drag doesn't wander off the line.
-    private let pointsPerLineStep: CGFloat = 22
-
     // ── Cursor (trackpad) mode tracking ───────
+    // Step sizes and the down zone live in TrackpadMotion.
     private var cursorModeTouches: Set<UITouch> = []
     private var cursorModeLastPoint: [UITouch: CGPoint] = [:]
-    private var cursorModeAccumulator: [UITouch: CGPoint] = [:]
+    private var cursorModeMotion: [UITouch: TrackpadMotion] = [:]
+    /// Ticks while the trackpad is active, moving down a line at a time
+    /// while a finger is held in the down zone.
+    private var downRepeatTimer: Timer?
+    private var downRepeatElapsed: TimeInterval = 0
+    private static let downRepeatTick: TimeInterval = 0.04
 
     private let interRowSpacing: CGFloat = 6.0
     private let interKeySpacing: CGFloat = 4.0
@@ -257,7 +255,8 @@ final class KeyboardRenderView: UIView {
         dismissAllPickers()
         cursorModeTouches.removeAll()
         cursorModeLastPoint.removeAll()
-        cursorModeAccumulator.removeAll()
+        cursorModeMotion.removeAll()
+        stopDownRepeat()
 
         keyViews.forEach { $0.removeFromSuperview() }
         keyViews.removeAll()
@@ -266,6 +265,9 @@ final class KeyboardRenderView: UIView {
         for row in rows {
             for keyDef in row.keys {
                 let kv = KeyView(definition: keyDef, shiftState: shiftState)
+                kv.onAccessibilitySwipeDown = { [weak self] action in
+                    self?.longPressActionHandler?(action)
+                }
                 addSubview(kv)
                 keyViews.append(kv)
             }
@@ -858,9 +860,11 @@ final class KeyboardRenderView: UIView {
     // ── Cursor (trackpad) mode ────────────────
 
     private func enterCursorMode(touch: UITouch, spacebar: KeyView) {
+        let start = touch.location(in: self)
         cursorModeTouches.insert(touch)
-        cursorModeLastPoint[touch] = touch.location(in: self)
-        cursorModeAccumulator[touch] = .zero
+        cursorModeLastPoint[touch] = start
+        cursorModeMotion[touch] = TrackpadMotion(originY: start.y)
+        startDownRepeat()
 
         // Release must not insert a space, and the swipe-up dismiss must
         // stop competing with the drag.
@@ -878,41 +882,56 @@ final class KeyboardRenderView: UIView {
     }
 
     /// Sideways travel moves by characters, vertical travel by lines.
-    /// Each movement counts toward whichever axis it mostly follows, and
-    /// the other axis's partial progress fades, so a long sideways drag
-    /// doesn't drift onto another line (or a vertical one sideways).
     private func handleCursorModeMove(touch: UITouch, current: CGPoint) {
-        guard let last = cursorModeLastPoint[touch] else { return }
-        let dx = current.x - last.x
-        let dy = current.y - last.y
+        guard let last = cursorModeLastPoint[touch],
+              var motion = cursorModeMotion[touch] else { return }
         cursorModeLastPoint[touch] = current
 
-        var acc = cursorModeAccumulator[touch] ?? .zero
-        if abs(dy) > abs(dx) {
-            acc.y += dy
-            acc.x *= 0.5
-        } else {
-            acc.x += dx
-            acc.y *= 0.5
-        }
+        let steps = motion.move(dx: current.x - last.x, dy: current.y - last.y)
+        cursorModeMotion[touch] = motion
+        if steps.lines != 0 { cursorModeLineHandler?(steps.lines) }
+        if steps.characters != 0 { cursorModeMovedHandler?(steps.characters) }
+    }
 
-        let steps = Int(acc.x / pointsPerCursorStep)
-        if steps != 0 {
-            acc.x -= CGFloat(steps) * pointsPerCursorStep
-            cursorModeMovedHandler?(steps)
+    // ── Down zone repeat ──────────────────────
+
+    private func startDownRepeat() {
+        guard downRepeatTimer == nil else { return }
+        downRepeatElapsed = 0
+        // Common modes, so it keeps ticking while UIKit tracks the touch.
+        let timer = Timer(timeInterval: Self.downRepeatTick, repeats: true) { [weak self] _ in
+            self?.downRepeatTicked()
         }
-        let lines = Int(acc.y / pointsPerLineStep)
-        if lines != 0 {
-            acc.y -= CGFloat(lines) * pointsPerLineStep
-            cursorModeLineHandler?(lines)
+        RunLoop.main.add(timer, forMode: .common)
+        downRepeatTimer = timer
+    }
+
+    private func stopDownRepeat() {
+        downRepeatTimer?.invalidate()
+        downRepeatTimer = nil
+    }
+
+    private func downRepeatTicked() {
+        let interval = cursorModeTouches.lazy.compactMap { touch -> TimeInterval? in
+            guard let y = self.cursorModeLastPoint[touch]?.y else { return nil }
+            return self.cursorModeMotion[touch]?.downRepeatInterval(atY: y)
+        }.first
+        guard let interval else {
+            downRepeatElapsed = 0
+            return
         }
-        cursorModeAccumulator[touch] = acc
+        downRepeatElapsed += Self.downRepeatTick
+        if downRepeatElapsed >= interval {
+            downRepeatElapsed = 0
+            cursorModeLineHandler?(1)
+        }
     }
 
     private func exitCursorMode(touch: UITouch) {
         cursorModeTouches.remove(touch)
         cursorModeLastPoint.removeValue(forKey: touch)
-        cursorModeAccumulator.removeValue(forKey: touch)
+        cursorModeMotion.removeValue(forKey: touch)
+        if cursorModeTouches.isEmpty { stopDownRepeat() }
 
         if cursorModeTouches.isEmpty {
             UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseIn) {

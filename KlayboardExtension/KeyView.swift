@@ -11,6 +11,9 @@ import UIKit
 final class KeyView: UIView {
 
     let definition: KeyDefinition
+    /// Runs a key's swipe-down action for VoiceOver, which can't swipe on
+    /// a key. Set by the render view.
+    var onAccessibilitySwipeDown: ((KeyAction) -> Void)?
     /// Gap-filled touch target, in the keyboard's coordinate space.
     /// Set by KeyboardRenderView.layoutKeys().
     var hitRect: CGRect = .zero
@@ -49,6 +52,16 @@ final class KeyView: UIView {
         // handling receives VoiceOver's activation like any other touch.
         isAccessibilityElement = true
         accessibilityTraits = .keyboardKey
+        // Layer switches on swipe down (123 → Symbols, ABC → number pad)
+        // are offered in the VoiceOver actions rotor.
+        if let alt = definition.altAction, case .switchLayout(let id) = alt {
+            let name = id == .numpad ? "Number pad" : "Symbols"
+            accessibilityCustomActions = [UIAccessibilityCustomAction(name: name) { [weak self] _ in
+                guard let self, let run = self.onAccessibilitySwipeDown else { return false }
+                run(alt)
+                return true
+            }]
+        }
 
         applyStyle(definition.style, highlighted: false)
 
