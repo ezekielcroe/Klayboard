@@ -72,6 +72,30 @@ struct MacroEngineTests {
         #expect(proxy.cursor == 2)
     }
 
+    @Test func linkPlacesCursorInsideTheBrackets() {
+        let proxy = MockTextProxy()
+        engine(with: []).executeMacro(named: "md_link", proxy: proxy)
+        #expect(proxy.text == "[](url)")
+        #expect(proxy.cursor == 1)
+    }
+
+    /// Bold used to replace selected text with "****".
+    @Test(arguments: [("md_bold", "a **word**"), ("md_link", "a [word](url)"), ("md_quote", "a > word")])
+    func namedMacroWrapsTheSelection(name: String, expected: String) {
+        let proxy = MockTextProxy("a ")
+        proxy.selectedText = "word"
+        #expect(engine(with: []).executeMacro(named: name, proxy: proxy))
+        #expect(proxy.text == expected)
+        #expect(proxy.cursor == expected.count)
+    }
+
+    @Test func namedMacroLeavesALongSelectionAlone() {
+        let proxy = MockTextProxy("a ")
+        proxy.selectedText = String(repeating: "b", count: 80)
+        #expect(!engine(with: []).executeMacro(named: "md_bold", proxy: proxy))
+        #expect(proxy.text == "a ")
+    }
+
     @Test func longTriggerFires() {
         let trigger = ";;signature-long" // 16 characters
         let proxy = MockTextProxy()

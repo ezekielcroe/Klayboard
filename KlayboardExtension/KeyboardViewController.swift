@@ -69,9 +69,13 @@ final class KeyboardViewController: UIInputViewController {
     private var containerHeightConstraint: NSLayoutConstraint?
 
     // ── Delete repeat ──────────────────────────
-    private var deleteTimer: Timer?
-    private var deleteRepeatCount: Int = 0
-    private var deleteRepeatHasFired: Bool = false
+    private lazy var deleteRepeater = DeleteRepeater(
+        deleteCharacter: { [weak self] in self?.deleteOneCharacter() },
+        deleteWord: { [weak self] in
+            guard let self else { return }
+            self.cursorEngine.deleteBackwardWord(proxy: self.textDocumentProxy)
+            self.invalidateTextContext()
+        })
 
     // ── Toast overlay ────────────────────────
     private var toastLabel: UILabel?
@@ -125,6 +129,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        deleteRepeater.stop()
         // Next appearance may be a different field.
         invalidateTextContext()
     }
@@ -174,17 +179,14 @@ final class KeyboardViewController: UIInputViewController {
         keyboardView.actionHandler = { [weak self] action in
             self?.handleAction(action)
         }
-        keyboardView.longPressActionHandler = { [weak self] action in
-            self?.handleAction(action)
-        }
         keyboardView.caseSwipeHandler = { [weak self] letter in
             self?.handleCaseSwipe(letter)
         }
         keyboardView.deleteBeganHandler = { [weak self] in
-            self?.startDeleteRepeat()
+            self?.deleteRepeater.start()
         }
         keyboardView.deleteEndedHandler = { [weak self] in
-            self?.stopDeleteRepeat()
+            self?.deleteRepeater.stop()
         }
         
         keyboardView.cursorModeBeganHandler = { [weak self] in
@@ -404,10 +406,7 @@ final class KeyboardViewController: UIInputViewController {
             macroEngine.resetBuffer() // Newlines break macro context
 
         case .backspace:
-            if !deleteRepeatHasFired {
-                textDocumentProxy.deleteBackward()
-                noteDeletedOneCharacter()
-            }
+            if !deleteRepeater.hasFired { deleteOneCharacter() }
 
         // ── Modifiers ────────────────────────────
         case .shift:
@@ -469,13 +468,13 @@ final class KeyboardViewController: UIInputViewController {
 
         case .deleteToLineStart:
             // Selected text can arrive cut short; the line itself can't.
-            let selectedCount = textDocumentProxy.selectedText?.count ?? 0
+            let mayBeCutOff = textDocumentProxy.selection?.mayBeCutOffSelection ?? false
             let removed = cursorEngine.deleteToLineStart(proxy: textDocumentProxy)
             invalidateTextContext()
             // Copying needs Full Access, and blank space isn't worth
             // replacing the clipboard for.
             if hasFullAccess, !removed.allSatisfy(\.isWhitespace) {
-                copyAndSave(removed, message: "Deleted & copied", mayBeCutOff: selectedCount >= 80)
+                copyAndSave(removed, message: "Deleted & copied", mayBeCutOff: mayBeCutOff)
             }
 
         case .forwardDelete:
@@ -484,42 +483,32 @@ final class KeyboardViewController: UIInputViewController {
 
         // ── Text manipulation ────────────────────
         case .toggleCase:
-            cursorEngine.toggleCase(proxy: textDocumentProxy)
+            if !cursorEngine.toggleCase(proxy: textDocumentProxy) { showSelectionTooLong() }
             invalidateTextContext()
-            macroEngine.resetBuffer()
 
         case .shiftTab:
             cursorEngine.shiftTab(proxy: textDocumentProxy)
             invalidateTextContext()
 
         case .insertMacro(let macroKey):
-            macroEngine.executeMacro(named: macroKey, proxy: textDocumentProxy)
+            if !macroEngine.executeMacro(named: macroKey, proxy: textDocumentProxy) { showSelectionTooLong() }
             invalidateTextContext()
 
         // ── Clipboard ────────────────────────────
         case .copy:
-            // Tap: copy only. Mark the change as seen so the history panel's
-            // next poll doesn't pick this copy up anyway.
-            if let text = textDocumentProxy.selectedText, !text.isEmpty {
-                UIPasteboard.general.string = text
-                clipboardHistory.markCurrentClipboardSeen()
-                if text.count >= 80 {
-                    showToast("Copied. Long text may be cut off — use system Copy.", warning: true)
-                } else {
-                    showToast("Copied")
-                }
-            }
+            copySelection(savingToHistory: false)
 
         case .copyAndSave:
-            // Swipe down: copy AND save to Klayboard's history.
-            if let text = textDocumentProxy.selectedText, !text.isEmpty {
-                copyAndSave(text, message: "Copied & saved", mayBeCutOff: text.count >= 80)
-            }
+            copySelection(savingToHistory: true)
 
         case .paste:
-            if let text = UIPasteboard.general.string {
+            if !hasFullAccess {
+                showToast("Pasting needs Full Access")
+            } else if let text = UIPasteboard.general.string {
                 insertLongText(text)
                 invalidateTextContext()
+            } else {
+                showToast("No text to paste")
             }
 
         case .showClipboardHistory:
@@ -585,12 +574,12 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /// One character before the cursor was deleted by backspace (tap,
-    /// hold-to-repeat, or the emoji panel's ⌫). Every path goes through
-    /// here so the macro buffer always loses the same character the
+    /// Backspace: a tap, hold-to-repeat, or the emoji panel's ⌫. Every path
+    /// goes through here so the macro buffer always loses the same character the
     /// document did; otherwise a later keystroke could complete a trigger
     /// out of text that is no longer there and delete the wrong text.
-    private func noteDeletedOneCharacter() {
+    private func deleteOneCharacter() {
+        textDocumentProxy.deleteBackward()
         macroEngine.handleBackspace()
         if !contextBuffer.isEmpty { contextBuffer.removeLast() }
         // A short buffer no longer says what precedes the cursor, unless it
@@ -732,55 +721,43 @@ final class KeyboardViewController: UIInputViewController {
         if !consistent { invalidateTextContext() }
     }
 
-    // ── Delete key repeat ────────────────────────
+    // ── Copying ────────────────────────────────
 
-    private func startDeleteRepeat() {
-        deleteRepeatCount = 0
-        deleteRepeatHasFired = false
-
-        deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
-            guard let self = self else { return }
-            self.deleteRepeatHasFired = true
-            self.textDocumentProxy.deleteBackward()
-            self.noteDeletedOneCharacter()
-
-            self.deleteRepeatCount = 0
-            self.deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let self = self else { return }
-                self.deleteRepeatCount += 1
-                if self.deleteRepeatCount > 5 {
-                    self.cursorEngine.deleteBackwardWord(proxy: self.textDocumentProxy)
-                    self.invalidateTextContext()
-                } else {
-                    self.textDocumentProxy.deleteBackward()
-                    self.noteDeletedOneCharacter()
-                }
-            }
+    /// The copy key: tap copies, swipe down also saves to Klayboard's
+    /// history.
+    private func copySelection(savingToHistory: Bool) {
+        guard hasFullAccess else { return showToast("Copying needs Full Access") }
+        guard let text = textDocumentProxy.selection else { return showToast("Select text to copy") }
+        if savingToHistory {
+            copyAndSave(text, message: "Copied & saved", mayBeCutOff: text.mayBeCutOffSelection)
+        } else {
+            UIPasteboard.general.string = text
+            // Seen, so the history panel's next poll doesn't add it anyway.
+            clipboardHistory.markCurrentClipboardSeen()
+            showCopied("Copied", mayBeCutOff: text.mayBeCutOffSelection)
         }
     }
-
-    private func stopDeleteRepeat() {
-        deleteTimer?.invalidate()
-        deleteTimer = nil
-        deleteRepeatCount = 0
-        deleteRepeatHasFired = false
-    }
-
-    // ── Copying ────────────────────────────────
 
     /// Puts text on the clipboard and in Klayboard's history, and says so.
     private func copyAndSave(_ text: String, message: String, mayBeCutOff: Bool) {
         UIPasteboard.general.string = text
-        switch clipboardHistory.add(text) {
-        case .tooLarge:
+        if clipboardHistory.add(text) == .tooLarge {
             showToast("Copied, but too long to save to history.", warning: true)
-        case .added, .empty:
-            if mayBeCutOff {
-                showToast("\(message). Long text may be cut off — use system Copy.", warning: true)
-            } else {
-                showToast(message)
-            }
+        } else {
+            showCopied(message, mayBeCutOff: mayBeCutOff)
         }
+    }
+
+    private func showCopied(_ message: String, mayBeCutOff: Bool) {
+        if mayBeCutOff {
+            showToast("\(message). Long text may be cut off — use system Copy.", warning: true)
+        } else {
+            showToast(message)
+        }
+    }
+
+    private func showSelectionTooLong() {
+        showToast("Select less text to change it")
     }
 
     // ── Clipboard Panel ────────────────────────
@@ -885,8 +862,7 @@ extension KeyboardViewController: EmojiPickerViewDelegate {
     }
 
     func emojiPickerDidTapBackspace() {
-        textDocumentProxy.deleteBackward()
-        noteDeletedOneCharacter()
+        deleteOneCharacter()
     }
 
     func emojiPickerDidDismiss() {

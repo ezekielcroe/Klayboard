@@ -16,12 +16,22 @@ final class MockTextProxy: NSObject, UITextDocumentProxy {
 
     // MARK: UITextDocumentProxy
 
+    /// Report only the cursor's own line, and nothing at its edges, as
+    /// iOS text views do (measured 23 December 2026).
+    var reportsOnlyTheLine = false
+
     var documentContextBeforeInput: String? {
-        cursor == 0 ? nil : String(text.prefix(cursor))
+        let before = text.prefix(cursor)
+        guard reportsOnlyTheLine else { return before.isEmpty ? nil : String(before) }
+        let line = before.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        return line.isEmpty ? nil : String(line)
     }
 
     var documentContextAfterInput: String? {
-        cursor == text.count ? nil : String(text.dropFirst(cursor))
+        let after = text.dropFirst(cursor)
+        guard reportsOnlyTheLine else { return after.isEmpty ? nil : String(after) }
+        let line = after.split(separator: "\n", omittingEmptySubsequences: false).first ?? ""
+        return line.isEmpty ? nil : String(line)
     }
 
     /// Text selected at the cursor; not part of `text`.
@@ -30,6 +40,7 @@ final class MockTextProxy: NSObject, UITextDocumentProxy {
     var documentIdentifier: UUID = UUID()
 
     func adjustTextPosition(byCharacterOffset offset: Int) {
+        selectedText = nil
         cursor = min(max(cursor + offset, 0), text.count)
     }
 
@@ -41,6 +52,7 @@ final class MockTextProxy: NSObject, UITextDocumentProxy {
     var hasText: Bool { !text.isEmpty }
 
     func insertText(_ string: String) {
+        selectedText = nil // typing replaces the selection
         let index = text.index(text.startIndex, offsetBy: cursor)
         text.insert(contentsOf: string, at: index)
         cursor += string.count

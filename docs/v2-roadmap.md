@@ -58,8 +58,8 @@ Each key has four slots. Planned slots are in *italics*. "Assignable" means you 
 | Return | return; *label follows the field (Send, Search, Go)* | *assignable* | — | *assignable* |
 | Shift | shift; double tap for caps lock | *assignable* | — | *assignable* |
 | 123, emoji | number pad (123), emoji panel | Symbols on 123 (built); *assignable* on emoji | — | *assignable* |
-| Word jump « » | move one word | move one character | — | *move one line up (« ) or down (» )* |
-| Other utility keys (Aa, TAB, copy, paste, delete word, layout switch) | their action | their second action (bold, shift-tab, copy and save, clipboard history, delete to line start and copy) | — | *assignable* |
+| Word jump « » | move one word | move one character | same as swipe down, once; *could repeat instead, left for now* | *move one line up (« ) or down (» )* |
+| Other utility keys (Aa, TAB, copy, paste, delete word, layout switch) | their action | their second action (bold, shift-tab, copy and save, clipboard history, delete to line start and copy) | same as swipe down, once; *could repeat instead, left for now* | *assignable* |
 
 ## Version 2.0: fewer taps for everyday typing
 

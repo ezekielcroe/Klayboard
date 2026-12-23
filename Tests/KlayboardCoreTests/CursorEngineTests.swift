@@ -55,10 +55,90 @@ struct CursorEngineTests {
         #expect(proxy.text == "one\n there")
     }
 
-    @Test func deleteToLineStartAtALineStartDoesNothing() {
+    /// At the start of a line it joins the line above, as on a Mac. The
+    /// line break isn't worth copying.
+    @Test func deleteToLineStartAtALineStartJoinsTheLineAbove() {
         let proxy = MockTextProxy("one\n")
         #expect(engine.deleteToLineStart(proxy: proxy) == "")
-        #expect(proxy.text == "one\n")
+        #expect(proxy.text == "one")
+    }
+
+    // ── Fields that report only the current line ──
+    // Each of these keys used to go dead at the edge of a line.
+
+    private func lineOnlyProxy(cursor: Int? = nil) -> MockTextProxy {
+        let proxy = MockTextProxy("one two\n\nthree four", cursor: cursor)
+        proxy.reportsOnlyTheLine = true
+        return proxy
+    }
+
+    @Test func wordForwardCrossesLineEnds() {
+        let proxy = lineOnlyProxy(cursor: 0)
+        for _ in 0..<6 { engine.moveForwardByWord(proxy: proxy) }
+        #expect(proxy.cursor == proxy.text.count)
+    }
+
+    @Test func wordBackwardCrossesLineStarts() {
+        let proxy = lineOnlyProxy()
+        for _ in 0..<6 { engine.moveBackwardByWord(proxy: proxy) }
+        #expect(proxy.cursor == 0)
+    }
+
+    @Test func deleteWordCrossesLineStarts() {
+        let proxy = lineOnlyProxy()
+        for _ in 0..<6 { engine.deleteBackwardWord(proxy: proxy) }
+        #expect(proxy.text == "")
+    }
+
+    @Test func deleteToLineStartCrossesLineStarts() {
+        let proxy = lineOnlyProxy()
+        for _ in 0..<4 { engine.deleteToLineStart(proxy: proxy) }
+        #expect(proxy.text == "")
+    }
+
+    // ── Selected text ──
+
+    private func selecting(_ selected: String, after text: String) -> MockTextProxy {
+        let proxy = MockTextProxy(text)
+        proxy.selectedText = selected
+        return proxy
+    }
+
+    @Test func deleteWordRemovesOnlyTheSelection() {
+        let proxy = selecting("word", after: "keep this ")
+        engine.deleteBackwardWord(proxy: proxy)
+        #expect(proxy.text == "keep this ")
+        #expect(proxy.selectedText == nil)
+    }
+
+    @Test func forwardDeleteRemovesOnlyTheSelection() {
+        let proxy = MockTextProxy("ab", cursor: 1)
+        proxy.selectedText = "word"
+        engine.deleteForward(proxy: proxy)
+        #expect(proxy.text == "ab")
+        #expect(proxy.selectedText == nil)
+    }
+
+    @Test func toggleCaseChangesTheSelection() {
+        let proxy = selecting("two words", after: "say ")
+        #expect(engine.toggleCase(proxy: proxy))
+        #expect(proxy.text == "say Two words")
+    }
+
+    /// A long selection may arrive cut short; replacing it could lose text.
+    @Test func toggleCaseLeavesALongSelectionAlone() {
+        let long = String(repeating: "a", count: 80)
+        let proxy = selecting(long, after: "say ")
+        #expect(!engine.toggleCase(proxy: proxy))
+        #expect(proxy.text == "say ")
+        #expect(proxy.selectedText == long)
+    }
+
+    @Test func shiftTabLeavesTheSelectionAlone() {
+        let proxy = selecting("word", after: "    ")
+        engine.shiftTab(proxy: proxy)
+        #expect(proxy.text == "    ")
+        #expect(proxy.selectedText == "word")
     }
 
     @Test func deleteToLineStartIncludesTheSelection() {

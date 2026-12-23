@@ -4,6 +4,25 @@
 
 import UIKit
 
+extension UITextDocumentProxy {
+    /// The selected text, or nil when nothing is selected.
+    var selection: String? {
+        guard let text = selectedText, !text.isEmpty else { return nil }
+        return text
+    }
+}
+
+extension String {
+    /// Hosts may shorten a long selection when they report it, so text
+    /// this long may not be all of it. Never replace a selection with it.
+    var mayBeCutOffSelection: Bool { count >= 80 }
+}
+
+/// Fields report only the text near the cursor, often just its own line,
+/// and nothing at all at the edge of a line. "Nothing reported" therefore
+/// doesn't mean the field ends there: the keys then move or delete by one
+/// character, which crosses the line break, and does nothing if this is
+/// the end of the text.
 final class CursorEngine {
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -19,9 +38,9 @@ final class CursorEngine {
     }()
 
     /// Returns the number of characters from the cursor to the previous word start.
-    /// Returns 0 if there's no text before the cursor.
+    /// 1 when the field reports nothing (see above).
     private func distanceToPreviousWordBoundary(proxy: UITextDocumentProxy) -> Int {
-        guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return 0 }
+        guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return 1 }
 
         let chars = Array(before)
         var i = chars.count - 1
@@ -35,8 +54,9 @@ final class CursorEngine {
     }
 
     /// Returns the number of characters from the cursor to the next word end.
+    /// 1 when the field reports nothing (see above).
     private func distanceToNextWordBoundary(proxy: UITextDocumentProxy) -> Int {
-        guard let after = proxy.documentContextAfterInput, !after.isEmpty else { return 0 }
+        guard let after = proxy.documentContextAfterInput, !after.isEmpty else { return 1 }
 
         let chars = Array(after)
         var i = 0
@@ -59,15 +79,11 @@ final class CursorEngine {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     func moveBackwardByWord(proxy: UITextDocumentProxy) {
-        let dist = distanceToPreviousWordBoundary(proxy: proxy)
-        guard dist > 0 else { return }
-        proxy.adjustTextPosition(byCharacterOffset: -dist)
+        proxy.adjustTextPosition(byCharacterOffset: -distanceToPreviousWordBoundary(proxy: proxy))
     }
 
     func moveForwardByWord(proxy: UITextDocumentProxy) {
-        let dist = distanceToNextWordBoundary(proxy: proxy)
-        guard dist > 0 else { return }
-        proxy.adjustTextPosition(byCharacterOffset: dist)
+        proxy.adjustTextPosition(byCharacterOffset: distanceToNextWordBoundary(proxy: proxy))
     }
     
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -75,7 +91,9 @@ final class CursorEngine {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     /// Reads backwards from the cursor. Removes 1 tab character, or up to 4 spaces.
+    /// Does nothing with text selected, which deleting would remove.
     func shiftTab(proxy: UITextDocumentProxy) {
+        guard proxy.selection == nil else { return }
         guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return }
         
         // 1. If it's a hard tab, delete one character
@@ -103,19 +121,26 @@ final class CursorEngine {
     // MARK: - Deletion
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    /// Deletes the previous word (equivalent to Opt+Backspace on macOS).
+    /// Deletes the selection, or else the previous word (equivalent to
+    /// Opt+Backspace on macOS).
     func deleteBackwardWord(proxy: UITextDocumentProxy) {
-        let dist = distanceToPreviousWordBoundary(proxy: proxy)
-        guard dist > 0 else { return }
-        for _ in 0..<dist {
+        let deletions = proxy.selection == nil ? distanceToPreviousWordBoundary(proxy: proxy) : 1
+        for _ in 0..<deletions {
             proxy.deleteBackward()
         }
     }
 
-    /// Deletes the character after the cursor. The keyboard API can only
-    /// delete backwards, so the cursor steps over the character first.
-    /// Offsets count Characters, as the word moves do.
+    /// Deletes the selection, or else the character after the cursor. The
+    /// keyboard API can only delete backwards, so the cursor steps over the
+    /// character first. Offsets count Characters, as the word moves do.
+    /// When nothing is reported after the cursor it does nothing: at the
+    /// end of the text the step wouldn't move, and the delete would take
+    /// the character before the cursor.
     func deleteForward(proxy: UITextDocumentProxy) {
+        guard proxy.selection == nil else {
+            proxy.deleteBackward()
+            return
+        }
         guard let after = proxy.documentContextAfterInput, !after.isEmpty else { return }
         proxy.adjustTextPosition(byCharacterOffset: 1)
         proxy.deleteBackward()
@@ -124,15 +149,16 @@ final class CursorEngine {
     /// Deletes everything from the cursor back to the start of the line,
     /// plus any selected text, and returns what it removed. On a long line
     /// the host may report only the nearest part; only that part is
-    /// deleted, so the returned text always matches it.
+    /// deleted, so the returned text always matches it. With nothing before
+    /// the cursor on its line, it joins the line above and returns "".
     @discardableResult
     func deleteToLineStart(proxy: UITextDocumentProxy) -> String {
         let before = proxy.documentContextBeforeInput ?? ""
         let line = before.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
-        let selected = proxy.selectedText ?? ""
+        let selected = proxy.selection ?? ""
 
         // The first delete removes a whole selection.
-        for _ in 0..<(line.count + (selected.isEmpty ? 0 : 1)) {
+        for _ in 0..<max(line.count + (selected.isEmpty ? 0 : 1), 1) {
             proxy.deleteBackward()
         }
         return String(line) + selected
@@ -142,10 +168,17 @@ final class CursorEngine {
     // MARK: - Case Toggle
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    /// Reads the previous word, cycles its case (lower → Upper → UPPER → lower),
-    /// then replaces it in-place.
-    func toggleCase(proxy: UITextDocumentProxy) {
-        guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return }
+    /// Cycles the case (lower → Title → UPPER → lower) of the selection, or
+    /// else of the previous word, and replaces it in place. Returns false
+    /// when the selection is too long to replace safely.
+    @discardableResult
+    func toggleCase(proxy: UITextDocumentProxy) -> Bool {
+        if let selection = proxy.selection {
+            guard !selection.mayBeCutOffSelection else { return false }
+            proxy.insertText(Self.nextCase(of: selection))
+            return true
+        }
+        guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return true }
 
         // Extract the last word
         let chars = Array(before)
@@ -153,40 +186,28 @@ final class CursorEngine {
 
         // Skip trailing whitespace
         while end >= 0, isWordBreak(chars[end]) { end -= 1 }
-        guard end >= 0 else { return }
+        guard end >= 0 else { return true }
 
         var start = end
         while start > 0, !isWordBreak(chars[start - 1]) { start -= 1 }
 
-        let wordChars = chars[start...end]
-        let word = String(wordChars)
-        guard !word.isEmpty else { return }
-
-        // Determine next case
-        let title = word.prefix(1).uppercased() + word.dropFirst().lowercased()
-        let toggled: String
-        if word == word.lowercased() {
-            // lower → Title Case
-            toggled = title
-        } else if word == title && word != word.uppercased() {
-            // Title → UPPER. A one-letter word ("A") is both Title and
-            // UPPER, so it skips this step and goes straight back to lower.
-            toggled = word.uppercased()
-        } else {
-            // UPPER or mixed → lower
-            toggled = word.lowercased()
-        }
-
-        // Capture any trailing punctuation/whitespace between word end and cursor
-        let trailing = (end + 1 < chars.count) ? String(chars[(end + 1)...]) : ""
-
-        // Delete from word start to cursor (word + trailing)
-        let deleteCount = chars.count - start
-        for _ in 0..<deleteCount {
+        // Delete from word start to cursor, then put back the word and any
+        // punctuation or spaces after it.
+        for _ in start..<chars.count {
             proxy.deleteBackward()
         }
-        // Re-insert toggled word + original trailing characters
-        proxy.insertText(toggled + trailing)
+        proxy.insertText(Self.nextCase(of: String(chars[start...end])) + String(chars[(end + 1)...]))
+        return true
+    }
+
+    private static func nextCase(of text: String) -> String {
+        let title = text.prefix(1).uppercased() + text.dropFirst().lowercased()
+        if text == text.lowercased() { return title }
+        // A one-letter word ("A") is both Title and UPPER, so it skips
+        // UPPER and goes straight back to lower.
+        if text == title && text != text.uppercased() { return text.uppercased() }
+        // UPPER or mixed
+        return text.lowercased()
     }
 }
 

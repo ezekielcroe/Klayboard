@@ -52,18 +52,27 @@ final class MacroEngine {
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     /// Execute a macro by its name (e.g., "md_bold").
-    /// Called directly from a utility key's .insertMacro action.
-    func executeMacro(named key: String, proxy: UITextDocumentProxy) {
-        guard let text = expansions[key] else { return }
-        proxy.insertText(text)
+    /// Called directly from a utility key's .insertMacro action. Selected
+    /// text is kept, at the point where the cursor would go: bold makes
+    /// "word" into "**word**". Returns false when the selection is too long
+    /// to replace safely.
+    @discardableResult
+    func executeMacro(named key: String, proxy: UITextDocumentProxy) -> Bool {
+        guard let text = expansions[key] else { return true }
+        let offset = cursorOffsets[key] ?? 0
 
-        // Reposition cursor if needed (e.g., between ** **)
-        if let offset = cursorOffsets[key], offset > 0 {
-            proxy.adjustTextPosition(byCharacterOffset: -offset)
+        if let selection = proxy.selection {
+            guard !selection.mayBeCutOffSelection else { return false }
+            proxy.insertText(text.dropLast(offset) + selection + text.suffix(offset))
+        } else {
+            proxy.insertText(text)
+            // Reposition cursor if needed (e.g., between ** **)
+            if offset > 0 { proxy.adjustTextPosition(byCharacterOffset: -offset) }
         }
-        
+
         // Wipe the buffer because text was manipulated
         resetBuffer()
+        return true
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

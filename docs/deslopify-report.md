@@ -4,7 +4,7 @@
 
 Klayboard is a custom iOS keyboard for power typists: a keyboard extension (`KlayboardExtension`) plus a container app (`Klayboard`) for onboarding and settings. It is live on the App Store, so changes here reach people's everyday typing.
 
-There have been two passes:
+There have been three passes:
 
 - **First pass (27 November 2026).** It found the serious problems in the **text-expansion (macro) engine**, which could delete typed text, and in **data shared between the app and the keyboard**, where clearing clipboard history in the app could be undone. Both are fixed.
 - **Second pass (15 December 2026).** This one closes a round of feature and UX work: swipe-up capitals, space and return reaching into the letter row, and the UX audit fixes. The code it found was clean. There were no new swallowed errors, `TODO`s, secrets or compiler warnings, and only one dead field. It made the following changes:
@@ -13,12 +13,14 @@ There have been two passes:
   - removed the dead field
   - split the two largest files along their class boundaries
 
-After the report, you answered its questions. Those changes are listed under "Decisions acted on".
+After the second report, you answered its questions. Those changes are listed under "Decisions acted on".
 
-**Totals across both passes:**
-- 82 tests, up from none.
-- 13 bugs fixed, plus 2 build-config problems.
-- 8 behaviour-preserving cleanups.
+- **Third pass (23 December 2026).** This one covers the action bar keys (« », Aa, TAB, copy, paste, delete word) and backspace, after « » and delete-word were reported to stop working after several presses. They stopped at the edge of a line. That is fixed, along with four related bugs. The rest of the app wasn't reviewed again.
+
+**Totals across all passes:**
+- 145 tests, up from none. Some came with feature work between passes.
+- 18 bugs fixed, plus 2 build-config problems.
+- 11 behaviour-preserving cleanups.
 
 Nothing is Critical in the security sense: the app has no network code and no accounts.
 
@@ -56,6 +58,16 @@ Nothing is Critical in the security sense: the app has no network code and no ac
 | App screens | <ul><li>Onboarding: 5 pages in `Klayboard/Onboarding/`.</li><li>Settings.</li><li>Customize Keys.</li><li>The macro editor sheet.</li></ul> |
 
 ## Changes made
+
+### Third pass (23 December 2026)
+
+| Change | Kind | What and why |
+|---|---|---|
+| Keep the action bar keys working at line edges and on selected text | **Bug fix** | Bugs 14, 16, 17 and 18. |
+| Move backspace's hold-to-repeat into `DeleteRepeater` | **Bug fix** | Bug 15. The timer code left `KeyboardViewController`, so it can be tested. |
+| Build both tools rows from one function | Cleanup (behaviour-preserving) | The Standard and Coding rows were copies that differed only in what « » and the last key do. |
+| Share one copy routine between copy, copy and save, and delete line | Cleanup (behaviour-preserving) | The long-text warning was written out in three places. |
+| Remove `longPressActionHandler` | Cleanup (behaviour-preserving) | It did the same as `actionHandler`. |
 
 ### Second pass (15 December 2026), oldest first
 
@@ -120,10 +132,17 @@ Nothing is Critical in the security sense: the app has no network code and no ac
 | 11 | Medium | After "don't", "it's" or "we'll", space reached less far into the letter row just as the word ended. The letters after the apostrophe were read as a one-letter word, and one-letter words other than "a" and "I" rarely end. Fast typists aiming at space after a contraction were more likely to hit a letter. | `WordEndContext` in `BigramModel.swift` | **Fixed** (test) |
 | 12 | Low | Red text measured about 3.2:1 against its background, under the 4.5:1 target. This covered:<ul><li>error messages in the macro editor and Customize Keys</li><li>the red Clear and Reset to Default buttons</li><li>the Settings clear row</li><li>the white-on-red Delete History button</li></ul>They now use the darker red iOS shows with Increase Contrast on (about 5:1). | App and keyboard | **Fixed** (checked on simulator) |
 | 13 | Low | After adding or editing a macro, "Add Macro" and the selected scheme's icon stayed grey instead of terracotta. The list reloads while the sheet is still up, when iOS dims the page's tint, and those rows copied the dimmed colour. | `SettingsViewController` | **Fixed** (checked on simulator) |
+| 14 | **High** | «, » and delete-word stopped working after several presses. At the edge of a line, iOS reports no text on that side of the cursor, and the keys took that as the end of the field. » stalled at every line end. Delete-word stalled at a line start in some fields. They now step over the line break. Swiping down on delete-word at the start of a line joins it to the line above. | `CursorEngine` | **Fixed** (tests, checked on simulator) |
+| 15 | Medium | Backspace could swallow a tap, or keep deleting with no finger down. Two overlapping presses left the earlier press's timer running, and so could a key redraw in the middle of a press. Found by reading the code; it wasn't reproduced by hand. | `KeyboardViewController`, `KeyboardRenderView` | **Fixed** (test for overlapping presses) |
+| 16 | Medium | With text selected, the action bar keys treated the selection as if it weren't there. Bold and the Markdown snippets replaced it, Aa changed the wrong text, and delete-word and forward delete removed more than the selection. Bold now wraps it, Aa changes its case, and the delete keys remove only the selection. A selection of 80 characters or more is left alone by bold and Aa, because iOS may report it cut short. Shift-tab does nothing while text is selected. | `CursorEngine`, `MacroEngine` | **Fixed** (tests, bold and Aa checked on simulator) |
+| 17 | Low | The Markdown link key put the cursor after the `]` instead of between the brackets. | `BuiltInMacros` in `BaseLayouts.swift` | **Fixed** (test) |
+| 18 | Low | Copy with nothing selected and paste with an empty clipboard, or either without Full Access, did nothing and gave no reason. A short message now says why. | `KeyboardViewController` | **Fixed** ("Select text to copy" checked on simulator) |
 
 ## Questions for you
 
-All five questions from this pass are answered:
+**From the third pass: what should holding an action bar key do?** Left as it is for now (your answer, 23 December 2026). Today, holding one for 0.2 seconds (the long-press setting) does the same as swiping down, once, and then the key ignores the rest of that press. So a slightly slow press on delete-word deletes everything back to the start of the line, and now also replaces the clipboard. A slow press on « or » moves one character instead of one word. The alternative, if it comes up again: holding «, » or delete-word repeats the tap action, as backspace does, and the swipe-down actions stay on the swipe.
+
+All five questions from the second pass are answered:
 
 1. **Forgiving settings loading:** done.
 2. **Cut action:** deleted.
@@ -134,6 +153,8 @@ All five questions from this pass are answered:
 One related point is open: the backup from question 1 has no way to be restored from the app yet. It exists so a future version, or a support step, can recover macros that a bad update made unreadable.
 
 ## Tests added
+
+The third pass added 14 tests. They cover word moves and deletes in fields that report only the current line, every action bar key that changes text while text is selected, cursor placement for links, and backspace's hold-to-repeat. The table below lists the suites as of the second pass.
 
 The tests live in `Tests/KlayboardCoreTests` and run with `scripts/test.sh`. A small `Package.swift` compiles the same source files the keyboard ships, so the tests run the keyboard's own code.
 

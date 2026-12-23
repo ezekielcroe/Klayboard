@@ -18,18 +18,29 @@ enum BaseLayouts {
     // These rows have no alt-character variants — their actions are
     // functional (cursor, clipboard, layout switching), not character input.
 
-    static let utilityRow = LayoutRow(keys: [
-        KeyDefinition(id: "wordLeft",   label: "sf:chevron.left.2",   action: .moveCursorBackwardWord, altAction: .moveCursorBackward, style: .utility),
-        KeyDefinition(id: "wordRight",  label: "sf:chevron.right.2",  action: .moveCursorForwardWord,  altAction: .moveCursorForward,  style: .utility),
-        KeyDefinition(id: "format",     label: "Aa",                  action: .toggleCase,             altAction: .insertMacro("md_bold"), style: .utility),
-        KeyDefinition(id: "tab",        label: "TAB",                 action: .character("\t"),        altAction: .shiftTab,           style: .utility),
-        KeyDefinition(id: "copy",       label: "sf:doc.on.doc",       action: .copy,                   altAction: .copyAndSave,        style: .utility), // no cut: selectedText may be truncated, so cut could delete text it never saved
-        KeyDefinition(id: "paste",      label: "sf:doc.on.clipboard", action: .paste,                  altAction: .showClipboardHistory, style: .utility),
-        KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,             altAction: .deleteToLineStart,  swipeUpAction: .forwardDelete, style: .utility),
+    /// Standard and Symbols: « » move by words, and by characters on a
+    /// swipe down.
+    static let utilityRow = toolsRow(
+        left: .moveCursorBackwardWord, leftAlt: .moveCursorBackward,
+        right: .moveCursorForwardWord, rightAlt: .moveCursorForward,
+        nextLayout: .coding, nextLabel: "sf:chevron.left.forwardslash.chevron.right")
 
-        // Mode Switcher: Standard -> Coding
-        KeyDefinition(id: "switchMode", label: "sf:chevron.left.forwardslash.chevron.right", action: .switchLayout(.coding), style: .utility),
-    ], baseHeight: 38, tag: .utility)
+    private static func toolsRow(left: KeyAction, leftAlt: KeyAction,
+                                 right: KeyAction, rightAlt: KeyAction,
+                                 nextLayout: LayoutID, nextLabel: String) -> LayoutRow {
+        LayoutRow(keys: [
+            KeyDefinition(id: "wordLeft",   label: "sf:chevron.left.2",   action: left,             altAction: leftAlt,                style: .utility),
+            KeyDefinition(id: "wordRight",  label: "sf:chevron.right.2",  action: right,            altAction: rightAlt,               style: .utility),
+            KeyDefinition(id: "format",     label: "Aa",                  action: .toggleCase,      altAction: .insertMacro("md_bold"), style: .utility),
+            KeyDefinition(id: "tab",        label: "TAB",                 action: .character("\t"), altAction: .shiftTab,              style: .utility),
+            // No cut: a long selection may be reported cut short, so cut
+            // could delete text it never saved.
+            KeyDefinition(id: "copy",       label: "sf:doc.on.doc",       action: .copy,            altAction: .copyAndSave,           style: .utility),
+            KeyDefinition(id: "paste",      label: "sf:doc.on.clipboard", action: .paste,           altAction: .showClipboardHistory,  style: .utility),
+            KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,      altAction: .deleteToLineStart, swipeUpAction: .forwardDelete, style: .utility),
+            KeyDefinition(id: "switchMode", label: nextLabel,             action: .switchLayout(nextLayout), style: .utility),
+        ], baseHeight: 38, tag: .utility)
+    }
 
     static let spacebarRow = LayoutRow(keys: [
         KeyDefinition(id: "symbols", label: "123",             action: .switchLayout(.numpad), altAction: .switchLayout(.symbols), widthMultiplier: 1.3, style: .modifier),
@@ -201,18 +212,11 @@ enum BaseLayouts {
     // Coding has its own utility row, bottom row, and spacebar row.
     // Its number and upper alpha rows follow the user's alt scheme choice.
 
-    static let codingUtilityRow = LayoutRow(keys: [
-        KeyDefinition(id: "wordLeft",   label: "sf:chevron.left.2",   action: .moveCursorBackward, altAction: .moveCursorBackwardWord, style: .utility),
-        KeyDefinition(id: "wordRight",  label: "sf:chevron.right.2",  action: .moveCursorForward,  altAction: .moveCursorForwardWord,  style: .utility),
-        KeyDefinition(id: "format",     label: "Aa",                  action: .toggleCase,             altAction: .insertMacro("md_bold"), style: .utility),
-        KeyDefinition(id: "tab",        label: "TAB",                 action: .character("\t"),        altAction: .shiftTab,           style: .utility),
-        KeyDefinition(id: "copy",       label: "sf:doc.on.doc",       action: .copy,                   altAction: .copyAndSave,        style: .utility), // no cut: selectedText may be truncated, so cut could delete text it never saved
-        KeyDefinition(id: "paste",      label: "sf:doc.on.clipboard", action: .paste,                  altAction: .showClipboardHistory, style: .utility),
-        KeyDefinition(id: "delWord",    label: "sf:delete.backward",  action: .deleteWord,             altAction: .deleteToLineStart,  swipeUpAction: .forwardDelete, style: .utility),
-
-        // Mode Switcher: Coding -> Markdown
-        KeyDefinition(id: "switchMode", label: "sf:textformat",       action: .switchLayout(.markdown), style: .utility),
-    ], baseHeight: 38, tag: .utility)
+    /// Coding: « » move by characters, and by words on a swipe down.
+    static let codingUtilityRow = toolsRow(
+        left: .moveCursorBackward, leftAlt: .moveCursorBackwardWord,
+        right: .moveCursorForward, rightAlt: .moveCursorForwardWord,
+        nextLayout: .markdown, nextLabel: "sf:textformat")
 
     static let codingBottomRow = LayoutRow(keys: [
         KeyDefinition(id: "shift",  label: "sf:shift",       action: .shift,            widthMultiplier: 1.2, style: .modifier),
@@ -503,6 +507,6 @@ enum BuiltInMacros {
         "md_italic":    1,
         "md_code":      1,
         "md_codeblock": 4,   // place cursor on the blank line
-        "md_link":      5,   // place cursor inside []
+        "md_link":      6,   // place cursor inside []
     ]
 }

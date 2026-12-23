@@ -8,7 +8,6 @@ final class KeyboardRenderView: UIView {
 
     // ── Callbacks ────────────────────────────
     var actionHandler: ((KeyAction) -> Void)?
-    var longPressActionHandler: ((KeyAction) -> Void)?
     /// Swipe up on a letter key; receives the key's letter as labelled.
     var caseSwipeHandler: ((String) -> Void)?
     var deleteBeganHandler: (() -> Void)?
@@ -258,6 +257,9 @@ final class KeyboardRenderView: UIView {
         touchSequence.removeAll()
         earlyCommittedTouches.removeAll()
         dismissAllPickers()
+        // The controller must not wait for these touches to end.
+        deleteEndedHandler?()
+        if !cursorModeTouches.isEmpty { cursorModeEndedHandler?() }
         cursorModeTouches.removeAll()
         cursorModeLastPoint.removeAll()
         cursorModeMotion.removeAll()
@@ -271,7 +273,7 @@ final class KeyboardRenderView: UIView {
             for keyDef in row.keys {
                 let kv = KeyView(definition: keyDef, shiftState: shiftState, showsHint: showHints)
                 kv.onAccessibilitySwipeDown = { [weak self] action in
-                    self?.longPressActionHandler?(action)
+                    self?.actionHandler?(action)
                 }
                 addSubview(kv)
                 keyViews.append(kv)
@@ -418,7 +420,7 @@ final class KeyboardRenderView: UIView {
                     if dy > threshold {
                         // SWIPE DOWN — primary alt-action
                         if let alt = kv.definition.altAction {
-                            longPressActionHandler?(alt)
+                            actionHandler?(alt)
                             noteAltActionCommitted(alt)
                             kv.flashAlt()
                             swipeConsumedTouches.insert(touch)
@@ -845,7 +847,7 @@ final class KeyboardRenderView: UIView {
                 if let variants = variants {
                     self.presentVariantPicker(for: kv, variants: variants, touch: touch)
                 } else if let alt = holdAction {
-                    self.longPressActionHandler?(alt)
+                    self.actionHandler?(alt)
                     self.noteAltActionCommitted(alt)
                     kv.flashAlt()
                     self.swipeConsumedTouches.insert(touch)
