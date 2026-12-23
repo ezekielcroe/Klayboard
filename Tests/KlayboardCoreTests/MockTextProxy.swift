@@ -24,7 +24,8 @@ final class MockTextProxy: NSObject, UITextDocumentProxy {
         cursor == text.count ? nil : String(text.dropFirst(cursor))
     }
 
-    var selectedText: String? { nil }
+    /// Text selected at the cursor; not part of `text`.
+    var selectedText: String?
     var documentInputMode: UITextInputMode? { nil }
     var documentIdentifier: UUID = UUID()
 
@@ -46,6 +47,10 @@ final class MockTextProxy: NSObject, UITextDocumentProxy {
     }
 
     func deleteBackward() {
+        if selectedText?.isEmpty == false {
+            selectedText = nil
+            return
+        }
         guard cursor > 0 else { return }
         let index = text.index(text.startIndex, offsetBy: cursor - 1)
         text.remove(at: index)

@@ -43,8 +43,30 @@ struct CursorEngineTests {
 
     @Test func deleteToLineStartKeepsEarlierLines() {
         let proxy = MockTextProxy("first\nsecond line")
-        engine.deleteToLineStart(proxy: proxy)
+        #expect(engine.deleteToLineStart(proxy: proxy) == "second line")
         #expect(proxy.text == "first\n")
+    }
+
+    /// The returned text goes on the clipboard, so it has to be exactly
+    /// what was deleted: nothing after the cursor, and emoji whole.
+    @Test func deleteToLineStartReturnsOnlyWhatItDeleted() {
+        let proxy = MockTextProxy("one\nhi 👩‍👩‍👧 there", cursor: 8)
+        #expect(engine.deleteToLineStart(proxy: proxy) == "hi 👩‍👩‍👧")
+        #expect(proxy.text == "one\n there")
+    }
+
+    @Test func deleteToLineStartAtALineStartDoesNothing() {
+        let proxy = MockTextProxy("one\n")
+        #expect(engine.deleteToLineStart(proxy: proxy) == "")
+        #expect(proxy.text == "one\n")
+    }
+
+    @Test func deleteToLineStartIncludesTheSelection() {
+        let proxy = MockTextProxy("one\ntwo ")
+        proxy.selectedText = "three"
+        #expect(engine.deleteToLineStart(proxy: proxy) == "two three")
+        #expect(proxy.text == "one\n")
+        #expect(proxy.selectedText == nil)
     }
 
     @Test func deleteToLineStartWithoutNewlineClearsAll() {

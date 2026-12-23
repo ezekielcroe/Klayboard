@@ -121,24 +121,21 @@ final class CursorEngine {
         proxy.deleteBackward()
     }
 
-    /// Deletes everything from cursor to the beginning of the current line.
-    func deleteToLineStart(proxy: UITextDocumentProxy) {
-        guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { return }
+    /// Deletes everything from the cursor back to the start of the line,
+    /// plus any selected text, and returns what it removed. On a long line
+    /// the host may report only the nearest part; only that part is
+    /// deleted, so the returned text always matches it.
+    @discardableResult
+    func deleteToLineStart(proxy: UITextDocumentProxy) -> String {
+        let before = proxy.documentContextBeforeInput ?? ""
+        let line = before.split(separator: "\n", omittingEmptySubsequences: false).last ?? ""
+        let selected = proxy.selectedText ?? ""
 
-        // Find the last newline — delete up to that point (or all if no newline)
-        if let nlRange = before.range(of: "\n", options: .backwards) {
-            let afterNewline = before[nlRange.upperBound...]
-            let count = afterNewline.count
-            for _ in 0..<count {
-                proxy.deleteBackward()
-            }
-        } else {
-            // No newline found — delete everything before cursor
-            // documentContextBeforeInput may be truncated; delete what we have
-            for _ in 0..<before.count {
-                proxy.deleteBackward()
-            }
+        // The first delete removes a whole selection.
+        for _ in 0..<(line.count + (selected.isEmpty ? 0 : 1)) {
+            proxy.deleteBackward()
         }
+        return String(line) + selected
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

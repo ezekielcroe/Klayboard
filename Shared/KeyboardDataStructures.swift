@@ -147,7 +147,7 @@ extension KeyDefinition {
         case .moveCursorForward:      return "move cursor right"
         case .moveCursorBackward:     return "move cursor left"
         case .deleteWord:             return "delete word"
-        case .deleteToLineStart:      return "delete to line start"
+        case .deleteToLineStart:      return "delete to line start and copy"
         case .forwardDelete:          return "delete forward"
         case .toggleCase:             return "change case"
         case .insertMacro:            return label.hasPrefix("sf:") ? "insert snippet" : label

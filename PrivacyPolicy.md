@@ -14,7 +14,7 @@ When you enable Klayboard in your iOS Settings, Apple presents a default, unchan
 
 Klayboard requests "Allow Full Access" exclusively for the following local, device-level features:
 * **Haptic Feedback:** iOS requires Full Access to trigger the device's physical vibration motor (`UIImpactFeedbackGenerator`) when you tap a key.
-* **Clipboard Macros:** Klayboard's custom copy/paste shortcut buttons require Full Access to read from and write to your device's local clipboard (`UIPasteboard`).
+* **Clipboard Macros:** Klayboard's custom copy/paste shortcut buttons require Full Access to read from and write to your device's local clipboard (`UIPasteboard`). Swiping down on the delete-word key, which deletes to the start of the line, also saves the deleted text to that clipboard and to Klayboard's on-device clipboard history.
 * **Settings Synchronization:** Full Access ensures that the custom layouts and macros you configure in the Klayboard app sync reliably to the keyboard extension you use in other apps.
 
 If you choose not to grant Full Access, you can still use Klayboard for standard typing, but haptics and clipboard shortcuts will be disabled.

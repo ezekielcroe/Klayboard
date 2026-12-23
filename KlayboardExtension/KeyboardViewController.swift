@@ -468,8 +468,15 @@ final class KeyboardViewController: UIInputViewController {
             invalidateTextContext()
 
         case .deleteToLineStart:
-            cursorEngine.deleteToLineStart(proxy: textDocumentProxy)
+            // Selected text can arrive cut short; the line itself can't.
+            let selectedCount = textDocumentProxy.selectedText?.count ?? 0
+            let removed = cursorEngine.deleteToLineStart(proxy: textDocumentProxy)
             invalidateTextContext()
+            // Copying needs Full Access, and blank space isn't worth
+            // replacing the clipboard for.
+            if hasFullAccess, !removed.allSatisfy(\.isWhitespace) {
+                copyAndSave(removed, message: "Deleted & copied", mayBeCutOff: selectedCount >= 80)
+            }
 
         case .forwardDelete:
             cursorEngine.deleteForward(proxy: textDocumentProxy)
@@ -506,17 +513,7 @@ final class KeyboardViewController: UIInputViewController {
         case .copyAndSave:
             // Swipe down: copy AND save to Klayboard's history.
             if let text = textDocumentProxy.selectedText, !text.isEmpty {
-                UIPasteboard.general.string = text
-                switch clipboardHistory.add(text) {
-                case .tooLarge:
-                    showToast("Copied, but too long to save to history.", warning: true)
-                case .added, .empty:
-                    if text.count >= 80 {
-                        showToast("Copied & saved. Long text may be cut off — use system Copy.", warning: true)
-                    } else {
-                        showToast("Copied & saved")
-                    }
-                }
+                copyAndSave(text, message: "Copied & saved", mayBeCutOff: text.count >= 80)
             }
 
         case .paste:
@@ -767,6 +764,23 @@ final class KeyboardViewController: UIInputViewController {
         deleteTimer = nil
         deleteRepeatCount = 0
         deleteRepeatHasFired = false
+    }
+
+    // ── Copying ────────────────────────────────
+
+    /// Puts text on the clipboard and in Klayboard's history, and says so.
+    private func copyAndSave(_ text: String, message: String, mayBeCutOff: Bool) {
+        UIPasteboard.general.string = text
+        switch clipboardHistory.add(text) {
+        case .tooLarge:
+            showToast("Copied, but too long to save to history.", warning: true)
+        case .added, .empty:
+            if mayBeCutOff {
+                showToast("\(message). Long text may be cut off — use system Copy.", warning: true)
+            } else {
+                showToast(message)
+            }
+        }
     }
 
     // ── Clipboard Panel ────────────────────────
