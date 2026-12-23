@@ -18,7 +18,7 @@ After the second report, you answered its questions. Those changes are listed un
 - **Third pass (23 December 2026).** This one covers the action bar keys (« », Aa, TAB, copy, paste, delete word) and backspace, after « » and delete-word were reported to stop working after several presses. They stopped at the edge of a line. That is fixed, along with four related bugs. The rest of the app wasn't reviewed again.
 
 **Totals across all passes:**
-- 145 tests, up from none. Some came with feature work between passes.
+- 147 tests, up from none. Some came with feature work between passes.
 - 18 bugs fixed, plus 2 build-config problems.
 - 11 behaviour-preserving cleanups.
 

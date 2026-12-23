@@ -69,6 +69,9 @@ final class KeyboardRenderView: UIView {
     // ── Rendered key views ───────────────────
     private var keyViews: [KeyView] = []
     private var popupView: KeyPopupView?
+    /// A popup showing what a swipe typed. It removes itself, and no
+    /// longer belongs to a touch.
+    private weak var slidingPopup: KeyPopupView?
     /// The rows the key views were built from. Compared whole, so a new
     /// label or action (a field's return label, an edited custom key)
     /// rebuilds the keys, not only a change in which keys there are.
@@ -267,7 +270,8 @@ final class KeyboardRenderView: UIView {
 
         keyViews.forEach { $0.removeFromSuperview() }
         keyViews.removeAll()
-        popupView?.removeFromSuperview()
+        hidePopup()
+        slidingPopup?.removeFromSuperview()
 
         for row in rows {
             for keyDef in row.keys {
@@ -420,33 +424,34 @@ final class KeyboardRenderView: UIView {
                     if dy > threshold {
                         // SWIPE DOWN — primary alt-action
                         if let alt = kv.definition.altAction {
+                            // Before the action runs, which can use up a shift.
+                            slidePopup(for: kv, up: false)
                             actionHandler?(alt)
                             noteAltActionCommitted(alt)
                             kv.flashAlt()
                             swipeConsumedTouches.insert(touch)
                             cancelLongPress(for: touch)
-                            hidePopup()
                             continue
                         }
                     } else if let swipeUp = kv.definition.swipeUpAction,
                               dy < -threshold * (swipeUp == .dismissKeyboard ? dismissSwipeMultiplier : 1) {
                         // SWIPE UP — tertiary action
+                        slidePopup(for: kv, up: true)
                         actionHandler?(swipeUp)
                         noteAltActionCommitted(swipeUp)
                         swipeConsumedTouches.insert(touch)
                         cancelLongPress(for: touch)
-                        hidePopup()
                         continue
                     } else if let letter = kv.definition.caseSwipeLetter, dy < -threshold {
                         // SWIPE UP on a letter — the other case (capital,
                         // or lowercase under caps lock). No calibration
                         // sample: the touch-down point isn't a plain tap.
+                        slidePopup(for: kv, up: true)
                         caseSwipeHandler?(letter)
                         noteCharacterCommitted(sample: nil)
                         kv.flashAlt()
                         swipeConsumedTouches.insert(touch)
                         cancelLongPress(for: touch)
-                        hidePopup()
                         continue
                     }
                 }
@@ -991,9 +996,24 @@ final class KeyboardRenderView: UIView {
 
     private func showPopup(for keyView: KeyView) {
         hidePopup()
+        slidingPopup?.removeFromSuperview()
         let popup = KeyPopupView(keyView: keyView, shiftState: shiftState)
         addSubview(popup)
         popupView = popup
+    }
+
+    /// After a swipe: shows the character it typed, if it typed one, and
+    /// lets the popup outlive the touch until its slide has finished. With
+    /// Key Popups off there is no popup, so nothing moves.
+    private func slidePopup(for keyView: KeyView, up: Bool) {
+        guard let popup = popupView,
+              let text = keyView.definition.textTyped(bySwipingUp: up, shiftState: shiftState) else {
+            hidePopup()
+            return
+        }
+        popupView = nil
+        slidingPopup = popup
+        popup.slideAndRemove(to: text, up: up)
     }
 
     private func hidePopup() {

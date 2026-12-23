@@ -45,6 +45,27 @@ struct CaseSwipeTests {
                                 swipeUpAction: .dismissKeyboard)
         #expect(key.caseSwipeLetter == nil)
     }
+
+    /// What the popup slides to must be what the swipe types.
+    @Test func swipesReportTheTextTheyType() {
+        let q = KeyDefinition(id: "q", label: "q", action: .character("q"), altAction: .character("{"))
+        #expect(q.textTyped(bySwipingUp: false, shiftState: .off) == "{")
+        #expect(q.textTyped(bySwipingUp: true, shiftState: .off) == "Q")
+        #expect(q.textTyped(bySwipingUp: true, shiftState: .capsLock) == "q")
+
+        let accent = KeyDefinition(id: "e", label: "e", action: .character("e"), altAction: .character("é"))
+        #expect(accent.textTyped(bySwipingUp: false, shiftState: .shifted) == "É")
+    }
+
+    @Test func swipesThatTypeNothingReportNoText() {
+        let one = KeyDefinition(id: "1", label: "1", action: .character("1"))
+        #expect(one.textTyped(bySwipingUp: false, shiftState: .off) == nil)
+        #expect(one.textTyped(bySwipingUp: true, shiftState: .off) == nil)
+
+        let tab = KeyDefinition(id: "tab", label: "TAB", action: .character("\t"), altAction: .shiftTab, style: .utility)
+        #expect(tab.textTyped(bySwipingUp: false, shiftState: .off) == nil)
+        #expect(tab.textTyped(bySwipingUp: true, shiftState: .off) == nil)
+    }
 }
 
 @Suite("Word-end prior")

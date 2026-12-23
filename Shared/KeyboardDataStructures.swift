@@ -116,6 +116,14 @@ extension KeyDefinition {
               c.uppercased() != c.lowercased() else { return nil }
         return c
     }
+
+    /// The text a swipe on this key types, or nil when the swipe does
+    /// something else (such as moving the cursor) or nothing.
+    func textTyped(bySwipingUp up: Bool, shiftState: ShiftState) -> String? {
+        if up, let letter = caseSwipeLetter { return shiftState.swipeUp(letter).text }
+        guard case .character(let c) = up ? swipeUpAction : altAction else { return nil }
+        return shiftState.tap(c).text
+    }
 }
 
 extension KeyDefinition {

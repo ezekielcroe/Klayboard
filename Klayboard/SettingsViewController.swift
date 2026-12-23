@@ -155,7 +155,7 @@ final class SettingsViewController: UITableViewController {
         case .textFields:
             return "Number and verification-code fields open the number pad, and ABC switches to letters. (Phone fields always use the iOS keypad.) In any field, tap 123 for the number pad or swipe down on it for symbols. The return key shows what the field does, such as Send, Search or Go."
         case .appearance:
-            return "Automatic follows your iPhone's appearance, and goes dark when an app asks for a dark keyboard. Swipe Hints shows the small symbols in the corners of keys; swiping down types them either way."
+            return "Automatic follows your iPhone's appearance, and goes dark when an app asks for a dark keyboard. Key Popups shows each character above your finger, and slides to the new one when you swipe. Swipe Hints shows the small symbols in the corners of keys; swiping down types them either way."
         case .size:
             return "5 Rows hides the tools row; tap the ≡ key on the keyboard to show it. Split Keyboard divides the keys into two halves when the keyboard is very wide, such as on an unfolded iPhone Duo. Gap sets the space between them: less brings the halves closer and makes the keys wider."
         case .data:
