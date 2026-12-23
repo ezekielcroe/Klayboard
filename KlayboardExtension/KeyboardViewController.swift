@@ -255,7 +255,8 @@ final class KeyboardViewController: UIInputViewController {
             rows: rows,
             scale: config.height.clamped,
             shiftState: shiftState,
-            showPopups: config.showKeyPopups
+            showPopups: config.showKeyPopups,
+            showHints: config.showsSwipeHints
         )
     }
 
@@ -776,16 +777,7 @@ final class KeyboardViewController: UIInputViewController {
         clipboardHistory.pollClipboard()
         let cv = ClipboardHistoryView(items: clipboardHistory.recentItems, hasFullAccess: hasFullAccess)
         cv.delegate = self
-        cv.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(cv)
-
-        NSLayoutConstraint.activate([
-            cv.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-            cv.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-            cv.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-            cv.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
-        ])
-
+        coverKeys(with: cv)
         clipboardHistoryView = cv
     }
 
@@ -795,15 +787,21 @@ final class KeyboardViewController: UIInputViewController {
         guard emojiPickerView == nil else { return }
         let ev = EmojiPickerView(frame: .zero)
         ev.delegate = self
-        ev.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(ev)
-        NSLayoutConstraint.activate([
-            ev.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-            ev.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-            ev.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-            ev.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
-        ])
+        coverKeys(with: ev)
         emojiPickerView = ev
+    }
+
+    /// Panels take the keyboard's whole area, so no key edges show around
+    /// them.
+    private func coverKeys(with panel: UIView) {
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: view.topAnchor),
+            panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
     }
 
     // ── Toast Overlay ─────────────────────────
@@ -824,7 +822,7 @@ final class KeyboardViewController: UIInputViewController {
         label.textColor = warning ? .black : .label
         label.backgroundColor = warning
             ? UIColor.systemOrange.withAlphaComponent(0.92)
-            : UIColor.secondarySystemBackground.withAlphaComponent(0.95)
+            : UIColor.panelFill
         label.textAlignment = .center
         label.numberOfLines = 2
         label.layer.cornerRadius = 8

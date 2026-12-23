@@ -43,6 +43,7 @@ final class KeyboardRenderView: UIView {
     private var scale: CGFloat = 1.0
     private var shiftState: ShiftState = .off
     private var showPopups: Bool = true
+    private var showHints: Bool = true
     var longPressDuration: TimeInterval = 0.2
 
     /// Spacebar trackpad activation delay. Deliberately NOT tied to
@@ -62,9 +63,9 @@ final class KeyboardRenderView: UIView {
     private var downRepeatElapsed: TimeInterval = 0
     private static let downRepeatTick: TimeInterval = 0.04
 
-    private let interRowSpacing: CGFloat = 6.0
-    private let interKeySpacing: CGFloat = 4.0
-    private let edgeInset: CGFloat = 3.0
+    private let interRowSpacing = KeyMetrics.interRowSpacing
+    private let interKeySpacing = KeyMetrics.interKeySpacing
+    private let edgeInset = KeyMetrics.edgeInset
 
     // ── Rendered key views ───────────────────
     private var keyViews: [KeyView] = []
@@ -171,11 +172,15 @@ final class KeyboardRenderView: UIView {
     // MARK: - Configuration
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    func configure(rows: [LayoutRow], scale: CGFloat, shiftState: ShiftState, showPopups: Bool) {
+    func configure(rows: [LayoutRow], scale: CGFloat, shiftState: ShiftState, showPopups: Bool, showHints: Bool) {
         self.sourceRows = rows
         self.scale = scale
         self.shiftState = shiftState
         self.showPopups = showPopups
+        if showHints != self.showHints {
+            self.showHints = showHints
+            builtRows = nil // hints are part of the key views
+        }
         applyRows()
     }
 
@@ -211,7 +216,7 @@ final class KeyboardRenderView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = true
-        backgroundColor = UIColor(named: "KeyboardBackground") ?? UIColor.systemGray6
+        backgroundColor = .keyboardSlate
         touchModel.loadCalibration()
     }
 
@@ -264,7 +269,7 @@ final class KeyboardRenderView: UIView {
 
         for row in rows {
             for keyDef in row.keys {
-                let kv = KeyView(definition: keyDef, shiftState: shiftState)
+                let kv = KeyView(definition: keyDef, shiftState: shiftState, showsHint: showHints)
                 kv.onAccessibilitySwipeDown = { [weak self] action in
                     self?.longPressActionHandler?(action)
                 }
@@ -548,7 +553,7 @@ final class KeyboardRenderView: UIView {
     private func queueCalibrationSample(for touch: UITouch, key kv: KeyView) {
         guard case .character = kv.definition.action else { return }
         var sample: CalibrationSample?
-        if kv.definition.style == .standard,
+        if kv.definition.style.typesCharacters,
            !retargetedTouches.contains(touch),
            let down = touchDownPoints[touch] {
             sample = CalibrationSample(point: down,
@@ -673,12 +678,12 @@ final class KeyboardRenderView: UIView {
         }
 
         guard let owner = keyViews.first(where: { $0.hitRect.contains(pt) }) else { return nil }
-        guard owner.definition.style == .standard else { return owner }
+        guard owner.definition.style.typesCharacters else { return owner }
 
         var bestKey = owner
         var bestScore = characterScore(for: owner, at: pt, context: context)
 
-        for kv in keyViews where kv !== owner && kv.definition.style == .standard {
+        for kv in keyViews where kv !== owner && kv.definition.style.typesCharacters {
             let outside = Self.distance(from: pt, to: kv.hitRect)
             guard outside < ambiguityBand else { continue }
             let penalty = containmentBonus * (outside / ambiguityBand)
@@ -948,7 +953,7 @@ final class KeyboardRenderView: UIView {
     /// Only plain character keys participate; utility/modifier keys and
     /// non-letter characters fall back to altAction long-press.
     private static func variantSet(for definition: KeyDefinition) -> [String]? {
-        guard definition.style == .standard,
+        guard definition.style.typesCharacters,
               case .character(let c) = definition.action else { return nil }
         return AccentVariants.variants(for: c)
     }

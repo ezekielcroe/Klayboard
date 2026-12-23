@@ -11,7 +11,8 @@ Stripped of RAM-heavy predictive AI and aggressive auto-correct, Klayboard guara
 * **Local Text Expansion (Macros):** A customizable utility row allows you to trigger instant text expansions (e.g., Markdown snippets, code blocks, or email templates) completely offline.
 * **Precision Cursor Control:** Dedicated keys for word-by-word and character-by-character cursor navigation, plus line-deletion tools and forward delete (swipe up on the delete-word key). Hold the spacebar for a trackpad: slide sideways to move by characters, up or down to move by lines. Holding the finger just below the spacebar keeps moving down.
 * **Field-Aware:** Number and code fields open a large number pad with arithmetic keys (tap 123 to open it anywhere, or swipe down on 123 for symbols), and the return key shows the field's action (Send, Search, Go…). Each can be switched off.
-* **Light & Dark:** Keys follow the system appearance, or stay light or dark.
+* **Light & Dark:** Keys follow the system appearance, or stay light or dark. The small swipe-down hints can be hidden.
+* **Live Preview:** The app shows your keyboard above its settings, updating as you change the layout, theme or size.
 * **Dynamic Architectures:** Switch seamlessly between a 6-row layout (with a dedicated number row) and a 5-row "Compact" layout (with a hideable utility row).
 * **Developer & Writer Layouts:** Built-in layouts optimized for QWERTY, Coding, Markdown, and advanced Symbols.
 * **Customizable Ergonomics:** Adjustable keyboard height, long-press duration sliders, and toggles for haptic/audio feedback.

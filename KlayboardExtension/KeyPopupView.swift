@@ -23,8 +23,8 @@ final class KeyPopupView: UIView {
         // reaches KeyboardRenderView — the keystroke is dropped, the key
         // stays highlighted, and per-touch state (timers, pickers) leaks.
         isUserInteractionEnabled = false
-        backgroundColor = UIColor.systemBackground
-        layer.cornerRadius = 8
+        backgroundColor = .keyFill
+        layer.cornerRadius = 10
         layer.borderWidth = 1
         layer.borderColor = UIColor.separator.cgColor
         layer.shadowColor = UIColor.black.cgColor
@@ -34,6 +34,7 @@ final class KeyPopupView: UIView {
 
         let lbl = UILabel(frame: bounds)
         lbl.textAlignment = .center
+        lbl.textColor = .keyText
         lbl.font = UIFont.systemFont(ofSize: 28, weight: .regular)
 
         let text = keyView.definition.label

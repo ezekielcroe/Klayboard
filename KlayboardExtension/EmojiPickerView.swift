@@ -177,13 +177,11 @@ final class EmojiPickerView: UIView {
 
     private func setupUI() {
         // Opaque: the keys must not show through the grid.
-        backgroundColor = UIColor.systemBackground
-        layer.cornerRadius = 10
-        layer.masksToBounds = true
+        backgroundColor = .keyboardSlate
+        clipsToBounds = true
 
         // ── Header: category tabs + backspace + close ──
         headerView.translatesAutoresizingMaskIntoConstraints = false
-        headerView.backgroundColor = UIColor.secondarySystemBackground
         addSubview(headerView)
 
         tabStack.axis = .horizontal
@@ -222,7 +220,7 @@ final class EmojiPickerView: UIView {
                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)),
             for: .normal
         )
-        closeButton.tintColor = .secondaryLabel
+        closeButton.tintColor = .slateText
         closeButton.accessibilityLabel = "Close emoji"
         closeButton.addTarget(self, action: #selector(didTapClose), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -276,7 +274,7 @@ final class EmojiPickerView: UIView {
     private func updateTabTints() {
         for case let btn as UIButton in tabStack.arrangedSubviews {
             let isActive = btn.tag == activeCategoryIndex
-            btn.tintColor = isActive ? .systemBlue : .secondaryLabel
+            btn.tintColor = isActive ? .bronzeText : .slateText
             btn.accessibilityTraits = isActive ? [.button, .selected] : .button
         }
     }

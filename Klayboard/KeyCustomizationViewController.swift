@@ -134,7 +134,7 @@ final class KeyCustomizationViewController: UIViewController {
 
         // Mini keyboard container
         miniKeyboardContainer.translatesAutoresizingMaskIntoConstraints = false
-        miniKeyboardContainer.backgroundColor = UIColor.secondarySystemGroupedBackground
+        miniKeyboardContainer.backgroundColor = .keyboardSlate
         miniKeyboardContainer.layer.cornerRadius = 12
         scrollView.addSubview(miniKeyboardContainer)
 
@@ -222,7 +222,7 @@ final class KeyCustomizationViewController: UIViewController {
         applyButton.setTitle("Save Key", for: .normal)
         applyButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
         applyButton.backgroundColor = .tintColor
-        applyButton.setTitleColor(.white, for: .normal)
+        applyButton.setTitleColor(.onBronze, for: .normal)
         applyButton.layer.cornerRadius = 8
         applyButton.translatesAutoresizingMaskIntoConstraints = false
         applyButton.addTarget(self, action: #selector(applyOverride), for: .touchUpInside)
@@ -557,7 +557,7 @@ final class MiniKeyView: UIControl {
     let definition: KeyDefinition
     private let label = UILabel()
     private let altIndicator = UIView()  // small dot for keys with alt actions
-    private let overrideDot = UIView()   // blue dot for overridden keys
+    private let overrideDot = UIView()   // accent dot for overridden keys
     private var isSelectedKey = false
 
     init(definition: KeyDefinition, hasOverride: Bool) {
@@ -591,7 +591,7 @@ final class MiniKeyView: UIControl {
             let config = UIImage.SymbolConfiguration(pointSize: 12, weight: .medium)
             if let img = UIImage(systemName: symbolName, withConfiguration: config) {
                 let attachment = NSTextAttachment()
-                attachment.image = img.withTintColor(.label, renderingMode: .alwaysOriginal)
+                attachment.image = img.withTintColor(definition.style.text, renderingMode: .alwaysOriginal)
                 label.attributedText = NSAttributedString(attachment: attachment)
             } else {
                 label.text = symbolName
@@ -604,13 +604,13 @@ final class MiniKeyView: UIControl {
 
         // Alt action indicator (small gray dot in top-right corner)
         if definition.altAction != nil {
-            altIndicator.backgroundColor = UIColor.systemGray3
+            altIndicator.backgroundColor = definition.style.hint.withAlphaComponent(0.6)
             altIndicator.layer.cornerRadius = 2.5
             altIndicator.frame = CGRect(x: 0, y: 0, width: 5, height: 5)
             addSubview(altIndicator)
         }
 
-        // Override indicator (blue dot in top-left corner)
+        // Override indicator (accent dot in top-left corner)
         if hasOverride {
             overrideDot.backgroundColor = .tintColor
             overrideDot.layer.cornerRadius = 3
@@ -641,12 +641,7 @@ final class MiniKeyView: UIControl {
     }
 
     private func colorForStyle(_ style: KeyStyle) -> UIColor {
-        switch style {
-        case .standard: return .systemBackground
-        case .modifier: return UIColor.systemGray4
-        case .utility:  return UIColor.systemGray5
-        case .spacebar: return .systemBackground
-        }
+        style.fill(pressed: false)
     }
 
     override var isHighlighted: Bool {

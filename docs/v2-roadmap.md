@@ -215,6 +215,7 @@ All of this is text you write yourself.
 
 - Keep the rules section up to date when a decision changes, and add the decision to the table under "Decisions on version 1 behaviour".
 - Run `scripts/test.sh` before each commit.
+- Colours come from `Shared/Palette.swift` (slate with one bronze accent, 22 December 2026). `KeyView` and `SplitLayout` moved to `Shared/` so the preview in Settings draws the same keys as the keyboard; a change to either shows in both. `swift scripts/make-icon.swift` redraws the app icon.
 - New logic in `Shared/` or the keyboard engines should be added to `Package.swift` so the tests compile it.
 - Check UI changes against `.ux-profile.md`, and run the UX audit before calling a screen done.
 - Record bugs and cleanup in `deslopify-report.md` as before.

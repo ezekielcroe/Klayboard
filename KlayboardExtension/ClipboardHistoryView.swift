@@ -47,13 +47,11 @@ final class ClipboardHistoryView: UIView {
 
     private func setupUI() {
         // Opaque: the keys must not show through the list.
-        backgroundColor = UIColor.systemBackground
-        layer.cornerRadius = 10
-        layer.masksToBounds = true
+        backgroundColor = .keyboardSlate
+        clipsToBounds = true
 
         // ── Header bar ────────────────────────
         headerView.translatesAutoresizingMaskIntoConstraints = false
-        headerView.backgroundColor = UIColor.secondarySystemBackground
         addSubview(headerView)
 
         let titleLabel = UILabel()
@@ -69,7 +67,7 @@ final class ClipboardHistoryView: UIView {
                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)),
             for: .normal
         )
-        closeButton.tintColor = .secondaryLabel
+        closeButton.tintColor = .slateText
         closeButton.accessibilityLabel = "Close clipboard history"
         closeButton.addTarget(self, action: #selector(didTapClose), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
@@ -99,7 +97,7 @@ final class ClipboardHistoryView: UIView {
             ? "No clipboard history yet.\nCopy some text and it will appear here."
             : "Clipboard history needs Full Access.\nTurn it on in Settings → General → Keyboard → Keyboards → Klayboard."
         emptyLabel.font = UIFont.systemFont(ofSize: 14, weight: .regular)
-        emptyLabel.textColor = .secondaryLabel
+        emptyLabel.textColor = .hintText
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 0
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -153,7 +151,7 @@ final class ClipboardHistoryView: UIView {
         let n = items.count
 
         let panel = UIView()
-        panel.backgroundColor = .systemBackground
+        panel.backgroundColor = .panelFill
         panel.translatesAutoresizingMaskIntoConstraints = false
 
         let title = UILabel()
@@ -165,7 +163,7 @@ final class ClipboardHistoryView: UIView {
         let body = UILabel()
         body.text = "Klayboard's saved history is erased. Your current clipboard stays. This can't be undone."
         body.font = .systemFont(ofSize: 14)
-        body.textColor = .secondaryLabel
+        body.textColor = .hintText
         body.textAlignment = .center
         body.numberOfLines = 0
 
@@ -275,7 +273,7 @@ extension ClipboardHistoryView: UITableViewDataSource, UITableViewDelegate {
             let attachment = NSTextAttachment()
             let config = UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)
             attachment.image = UIImage(systemName: "doc.on.clipboard.fill", withConfiguration: config)?
-                .withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+                .withTintColor(UIColor.bronzeText.resolvedColor(with: traitCollection), renderingMode: .alwaysOriginal)
             let icon = NSMutableAttributedString(attachment: attachment)
             icon.append(NSAttributedString(string: "  " + displayText))
             cell.textLabel?.attributedText = icon

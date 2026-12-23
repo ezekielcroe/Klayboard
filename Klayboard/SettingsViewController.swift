@@ -1,5 +1,5 @@
 // SettingsViewController.swift
-// Container App configuration dashboard.
+// The list of settings, shown under the preview by SettingsHomeViewController.
 // Programmatic UIKit — no storyboards.
 
 import UIKit
@@ -7,7 +7,11 @@ import UIKit
 final class SettingsViewController: UITableViewController {
 
     // ── Config ───────────────────────────────
-    private var config: UserConfiguration = .default
+    private var config: UserConfiguration = .default {
+        didSet { onConfigChange?(config) }
+    }
+    /// Called with every change, for the keyboard preview.
+    var onConfigChange: ((UserConfiguration) -> Void)?
 
     // ── Sections ─────────────────────────────
     private enum Section: Int, CaseIterable {
@@ -25,7 +29,7 @@ final class SettingsViewController: UITableViewController {
 
     /// The on/off settings. The raw value is the switch's tag.
     private enum Toggle: Int {
-        case haptic, sound, popups, split
+        case haptic, sound, popups, swipeHints, split
         case doubleSpacePeriod, shiftAfterPeriod
         case numberPad, returnLabel
     }
@@ -53,7 +57,7 @@ final class SettingsViewController: UITableViewController {
         case .keys:       return AltScheme.allCases.map { .altScheme($0) } + [.customizeKeys]
         case .typing:     return [.toggle(.doubleSpacePeriod), .toggle(.shiftAfterPeriod), .longPress]
         case .textFields: return [.toggle(.numberPad), .toggle(.returnLabel)]
-        case .appearance: return [.theme, .toggle(.popups)]
+        case .appearance: return [.theme, .toggle(.popups), .toggle(.swipeHints)]
         case .size:       return [.rowMode, .keyHeight, .toggle(.split), .splitGap]
         case .feedback:   return [.toggle(.haptic), .toggle(.sound)]
         case .macros:     return config.macros.indices.map { .macro($0) } + [.addMacro]
@@ -85,14 +89,11 @@ final class SettingsViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Klayboard"
         tableView = UITableView(frame: .zero, style: .insetGrouped)
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
         tableView.register(SliderCell.self, forCellReuseIdentifier: "slider")
         tableView.register(SegmentedCell.self, forCellReuseIdentifier: "segmented")
         config = UserConfiguration.load()
-
-        setupHeaderView()
 
         // The keyboard adds clipboard items while the app is in the background.
         NotificationCenter.default.addObserver(
@@ -109,45 +110,6 @@ final class SettingsViewController: UITableViewController {
     @objc private func refreshClipboardRow() {
         guard isViewLoaded else { return }
         tableView.reloadSections(IndexSet(integer: Section.data.rawValue), with: .none)
-    }
-
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    // MARK: - Header UI
-    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-    private func setupHeaderView() {
-        let headerView = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 110))
-
-        let titleLabel = UILabel()
-        titleLabel.text = "KLAYBOARD"
-        titleLabel.font = .systemFont(ofSize: 34, weight: .semibold)
-        titleLabel.textColor = .tintColor // AccentColor, terracotta
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let subtitleLabel = UILabel()
-        subtitleLabel.text = "A power-user's customizable keyboard"
-        subtitleLabel.font = .systemFont(ofSize: 14, weight: .medium)
-        subtitleLabel.textColor = .secondaryLabel
-        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        headerView.addSubview(titleLabel)
-        headerView.addSubview(subtitleLabel)
-
-        // Center within the safe area: a side bar (iPhone Duo outer screen)
-        // insets one edge only, so the view's center is off to one side.
-        let safe = headerView.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            titleLabel.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            titleLabel.bottomAnchor.constraint(equalTo: headerView.centerYAnchor, constant: 4),
-            subtitleLabel.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
-            subtitleLabel.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 16),
-            subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -16)
-        ])
-        subtitleLabel.adjustsFontSizeToFitWidth = true
-        subtitleLabel.minimumScaleFactor = 0.8
-
-        tableView.tableHeaderView = headerView
     }
 
     // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -193,7 +155,7 @@ final class SettingsViewController: UITableViewController {
         case .textFields:
             return "Number and verification-code fields open the number pad, and ABC switches to letters. (Phone fields always use the iOS keypad.) In any field, tap 123 for the number pad or swipe down on it for symbols. The return key shows what the field does, such as Send, Search or Go."
         case .appearance:
-            return "Automatic follows your iPhone's appearance, and goes dark when an app asks for a dark keyboard."
+            return "Automatic follows your iPhone's appearance, and goes dark when an app asks for a dark keyboard. Swipe Hints shows the small symbols in the corners of keys; swiping down types them either way."
         case .size:
             return "5 Rows hides the tools row; tap the ≡ key on the keyboard to show it. Split Keyboard divides the keys into two halves when the keyboard is very wide, such as on an unfolded iPhone Duo. Gap sets the space between them: less brings the halves closer and makes the keys wider."
         case .data:
@@ -409,6 +371,8 @@ final class SettingsViewController: UITableViewController {
             (title, icon, isOn) = ("Sound Feedback", "speaker.wave.2.fill", config.soundFeedbackEnabled)
         case .popups:
             (title, icon, isOn) = ("Key Popups", "character.textbox", config.showKeyPopups)
+        case .swipeHints:
+            (title, icon, isOn) = ("Swipe Hints", "textformat.superscript", config.showsSwipeHints)
         case .split:
             (title, icon, isOn) = ("Split Keyboard", "rectangle.split.2x1", config.splitsOnWideScreens)
         case .doubleSpacePeriod:
@@ -595,6 +559,7 @@ final class SettingsViewController: UITableViewController {
         case .haptic:            config.hapticFeedbackEnabled = sender.isOn
         case .sound:             config.soundFeedbackEnabled = sender.isOn
         case .popups:            config.showKeyPopups = sender.isOn
+        case .swipeHints:        config.showsSwipeHints = sender.isOn
         case .split:             config.splitsOnWideScreens = sender.isOn
         case .doubleSpacePeriod: config.typesPeriodOnDoubleSpace = sender.isOn
         case .shiftAfterPeriod:  config.shiftsAfterPeriod = sender.isOn

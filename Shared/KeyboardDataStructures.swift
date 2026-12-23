@@ -200,6 +200,15 @@ enum KeyStyle: String, Codable, Hashable {
     case modifier
     case utility
     case spacebar
+    /// The number pad's arithmetic keys: they type characters like
+    /// `.standard`, but are shaded so the digits stand out as a block.
+    case operation
+    /// A return key showing a field's action (Send, Search…).
+    case action
+
+    /// Keys that type a character, and so take part in touch targeting,
+    /// swipe-up capitals and the accent picker.
+    var typesCharacters: Bool { self == .standard || self == .operation }
 }
 
 // ─────────────────────────────────────────────
@@ -512,6 +521,15 @@ struct UserConfiguration: Codable {
         set { themeChoice = newValue }
     }
 
+    var swipeHints: Bool? = nil
+
+    /// The small swipe-down symbols in the keys' corners. Swiping works
+    /// the same with them hidden.
+    var showsSwipeHints: Bool {
+        get { swipeHints ?? true }
+        set { swipeHints = newValue }
+    }
+
     static let defaultSplitGap: Double = 0.44
     static let splitGapRange: ClosedRange<Double> = 0.15...0.60
 
@@ -616,7 +634,8 @@ extension UserConfiguration {
             shiftAfterDoubleSpacePeriod: value(.shiftAfterDoubleSpacePeriod, base.shiftAfterDoubleSpacePeriod),
             fieldNumberPad: value(.fieldNumberPad, base.fieldNumberPad),
             fieldReturnLabel: value(.fieldReturnLabel, base.fieldReturnLabel),
-            themeChoice: value(.themeChoice, base.themeChoice)
+            themeChoice: value(.themeChoice, base.themeChoice),
+            swipeHints: value(.swipeHints, base.swipeHints)
         )
     }
 }
@@ -652,7 +671,9 @@ extension KeyboardLayout {
                         altAction: ov.newAltAction ?? key.altAction,
                         swipeUpAction: key.swipeUpAction,
                         widthMultiplier: key.widthMultiplier,
-                        style: key.style
+                        // A return key remapped to type something else no
+                        // longer performs the field's action.
+                        style: key.style == .action && ov.newAction != key.action ? .modifier : key.style
                     )
                 },
                 baseHeight: row.baseHeight,

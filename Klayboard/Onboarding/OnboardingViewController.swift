@@ -104,7 +104,7 @@ extension OnboardingViewController: OnboardingPageDelegate {
         defaults?.set(true, forKey: OnboardingConstants.hasCompletedKey)
         defaults?.synchronize()
 
-        let nav = UINavigationController(rootViewController: SettingsViewController())
+        let nav = UINavigationController(rootViewController: SettingsHomeViewController())
 
         guard let window = view.window else {
             present(nav, animated: true)

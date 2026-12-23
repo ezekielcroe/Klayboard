@@ -23,6 +23,7 @@ let package = Package(
             sources: [
                 "Shared/KeyboardDataStructures.swift",
                 "Shared/BaseLayouts.swift",
+                "Shared/SplitLayout.swift",
                 "KlayboardExtension/AccentVariants.swift",
                 "KlayboardExtension/BigramModel.swift",
                 "KlayboardExtension/ClipboardHistory.swift",
@@ -30,7 +31,6 @@ let package = Package(
                 "KlayboardExtension/DoubleSpacePeriod.swift",
                 "KlayboardExtension/FieldTraits.swift",
                 "KlayboardExtension/MacroEngine.swift",
-                "KlayboardExtension/SplitLayout.swift",
                 "KlayboardExtension/TouchModel.swift",
                 "KlayboardExtension/TrackpadMotion.swift",
                 "KlayboardExtension/WordEndTable.swift",

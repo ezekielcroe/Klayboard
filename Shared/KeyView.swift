@@ -1,11 +1,19 @@
 // KeyView.swift
-// One key: background, label, swipe hint and VoiceOver name.
+// One key: background, label, swipe hint and VoiceOver name. Used by the
+// keyboard and by the preview in the app's Settings.
 
 import UIKit
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // MARK: - KeyView
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+/// Spacing between keys, before the user's key height scale.
+enum KeyMetrics {
+    static let interRowSpacing: CGFloat = 6.0
+    static let interKeySpacing: CGFloat = 4.0
+    static let edgeInset: CGFloat = 3.0
+}
 
 /// Lightweight view for a single key. Uses CALayer for rendering.
 final class KeyView: UIView {
@@ -20,9 +28,12 @@ final class KeyView: UIView {
     private let label = UILabel()
     private let altLabel = UILabel()
     private var currentShiftState: ShiftState
+    private var isPressed = false
+    private let showsHint: Bool
 
-    init(definition: KeyDefinition, shiftState: ShiftState) {
+    init(definition: KeyDefinition, shiftState: ShiftState, showsHint: Bool = true) {
         self.definition = definition
+        self.showsHint = showsHint
         self.currentShiftState = shiftState
         super.init(frame: .zero)
         setupAppearance()
@@ -34,18 +45,22 @@ final class KeyView: UIView {
     func updateShiftState(_ newState: ShiftState) {
         guard newState != currentShiftState else { return }
         currentShiftState = newState
+        applyStyle()
         updateLabelContent()
     }
 
     private func setupAppearance() {
-        layer.cornerRadius = 5
+        layer.cornerRadius = 8
+        layer.cornerCurve = .continuous
         // A hairline edge separates the key from the keyboard; the shadow
-        // under it stays soft and faint.
-        layer.borderWidth = 1
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOffset = CGSize(width: 0, height: 1)
-        layer.shadowOpacity = 0.07
-        layer.shadowRadius = 1
+        // under it stays soft and faint. The tools row has neither.
+        if definition.style != .utility {
+            layer.borderWidth = 1
+            layer.shadowColor = UIColor.black.cgColor
+            layer.shadowOffset = CGSize(width: 0, height: 1)
+            layer.shadowOpacity = 0.07
+            layer.shadowRadius = 1
+        }
         layer.masksToBounds = false
 
         // VoiceOver: each key is a keyboard key. The render view's touch
@@ -63,7 +78,7 @@ final class KeyView: UIView {
             }]
         }
 
-        applyStyle(definition.style, highlighted: false)
+        applyStyle()
 
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
@@ -73,7 +88,7 @@ final class KeyView: UIView {
 
         updateLabelContent()
 
-        if Self.swipeDownHint(for: definition.altAction, traits: traitCollection) != nil {
+        if showsHint, swipeDownHint(for: definition.altAction) != nil {
             altLabel.textAlignment = .right
             addSubview(altLabel)
             refreshSwipeDownHint()
@@ -85,13 +100,15 @@ final class KeyView: UIView {
     /// Rebuilt when the appearance changes: an image hint is drawn in a
     /// fixed colour, unlike text.
     private func refreshSwipeDownHint() {
-        altLabel.attributedText = Self.swipeDownHint(for: definition.altAction, traits: traitCollection)
+        guard showsHint else { return }
+        altLabel.attributedText = swipeDownHint(for: definition.altAction)
     }
 
-    private static func swipeDownHint(for alt: KeyAction?, traits: UITraitCollection) -> NSAttributedString? {
+    private func swipeDownHint(for alt: KeyAction?) -> NSAttributedString? {
+        let color = definition.style.hint
         let attributes: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: 12, weight: .regular),
-            .foregroundColor: UIColor.secondaryLabel,
+            .foregroundColor: color,
         ]
         switch alt {
         case .character(let c):
@@ -99,7 +116,7 @@ final class KeyView: UIView {
         case .switchLayout(.numpad):
             let config = UIImage.SymbolConfiguration(pointSize: 9, weight: .medium)
             guard let image = UIImage(systemName: "circle.grid.3x3.fill", withConfiguration: config)?
-                .withTintColor(UIColor.secondaryLabel.resolvedColor(with: traits), renderingMode: .alwaysOriginal) else { return nil }
+                .withTintColor(color.resolvedColor(with: traitCollection), renderingMode: .alwaysOriginal) else { return nil }
             let attachment = NSTextAttachment()
             attachment.image = image
             return NSAttributedString(attachment: attachment)
@@ -114,7 +131,7 @@ final class KeyView: UIView {
         super.layoutSubviews()
         label.frame = bounds.insetBy(dx: 2, dy: 2)
         altLabel.frame = CGRect(
-            x: bounds.width - 16, y: 1,
+            x: bounds.width - 17, y: 2,
             width: 14, height: 15
         )
     }
@@ -129,7 +146,7 @@ final class KeyView: UIView {
             let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
             if let img = UIImage(systemName: symbolName, withConfiguration: config) {
                 let attachment = NSTextAttachment()
-                attachment.image = img.withTintColor(label.textColor ?? .label, renderingMode: .alwaysOriginal)
+                attachment.image = img.withTintColor(label.textColor.resolvedColor(with: traitCollection), renderingMode: .alwaysOriginal)
                 label.attributedText = NSAttributedString(attachment: attachment)
             } else {
                 label.font = UIFont.systemFont(ofSize: pointSize)
@@ -180,50 +197,41 @@ final class KeyView: UIView {
     }
 
     func setHighlighted(_ highlighted: Bool) {
-        applyStyle(definition.style, highlighted: highlighted)
+        isPressed = highlighted
+        applyStyle()
     }
 
     /// Brief tint confirming a swipe or long-press action. An instant
     /// state change, held for 100ms; nothing is animated.
     func flashAlt() {
-        backgroundColor = UIColor.systemBlue.withAlphaComponent(0.3)
+        isPressed = false
+        backgroundColor = .bronzeFlash
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { return }
-            self.applyStyle(self.definition.style, highlighted: false)
+            self?.applyStyle()
         }
     }
 
-    private func applyStyle(_ style: KeyStyle, highlighted: Bool) {
+    /// Colours come from Palette.swift.
+    private func applyStyle() {
         let isDark = traitCollection.userInterfaceStyle == .dark
         layer.borderColor = (isDark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 0, alpha: 0.08)).cgColor
 
-        if highlighted {
-            backgroundColor = UIColor.systemBlue.withAlphaComponent(0.4)
-            label.textColor = .white
-            return
-        }
-
-        switch style {
-        case .standard:
-            backgroundColor = isDark ? UIColor(white: 0.35, alpha: 1) : .white
-            label.textColor = isDark ? .white : .black
-        case .modifier:
-            backgroundColor = isDark ? UIColor(white: 0.22, alpha: 1) : UIColor(white: 0.72, alpha: 1)
-            label.textColor = isDark ? .white : .black
-        case .utility:
-            backgroundColor = isDark ? UIColor(white: 0.18, alpha: 1) : UIColor(white: 0.82, alpha: 1)
-            label.textColor = UIColor.systemBlue
-        case .spacebar:
-            backgroundColor = isDark ? UIColor(white: 0.35, alpha: 1) : .white
-            label.textColor = isDark ? .white : .black
+        let style = definition.style
+        if definition.action == .shift, currentShiftState != .off, !isPressed {
+            // Shift that is on takes the accent.
+            backgroundColor = .keyFill
+            label.textColor = .bronzeText
+        } else {
+            backgroundColor = style.fill(pressed: isPressed)
+            label.textColor = style.text
         }
     }
 
-    /// Light and dark colours are set by hand, so they are redrawn when
-    /// the appearance changes (the system or the keyboard's own theme).
+    /// Icons and the edge are drawn in fixed colours, so they are redrawn
+    /// when the appearance changes (the system or the keyboard's theme).
     private func observeAppearance() {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (key: KeyView, _: UITraitCollection) in
-            key.applyStyle(key.definition.style, highlighted: false)
+            key.applyStyle()
             key.updateLabelContent()
             key.refreshSwipeDownHint()
         }

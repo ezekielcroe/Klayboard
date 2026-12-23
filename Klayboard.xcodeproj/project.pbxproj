@@ -14,6 +14,10 @@
 		FE6D36CC2F77B34200AC9410 /* BaseLayouts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */; };
 		FE6D36CE2F77B34200AC9410 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36CD2F77B34200AC9410 /* Palette.swift */; };
 		FE6D36CF2F77B34200AC9410 /* Palette.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36CD2F77B34200AC9410 /* Palette.swift */; };
+		FE6D36D42F77B34200AC9410 /* SplitLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36D32F77B34200AC9410 /* SplitLayout.swift */; };
+		FE6D36D52F77B34200AC9410 /* SplitLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36D32F77B34200AC9410 /* SplitLayout.swift */; };
+		FE6D36D12F77B34200AC9410 /* KeyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36D02F77B34200AC9410 /* KeyView.swift */; };
+		FE6D36D22F77B34200AC9410 /* KeyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE6D36D02F77B34200AC9410 /* KeyView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,6 +50,8 @@
 		FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseLayouts.swift; sourceTree = "<group>"; };
 		FE6D36C82F77B34200AC9410 /* KeyboardDataStructures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardDataStructures.swift; sourceTree = "<group>"; };
 		FE6D36CD2F77B34200AC9410 /* Palette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palette.swift; sourceTree = "<group>"; };
+		FE6D36D32F77B34200AC9410 /* SplitLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitLayout.swift; sourceTree = "<group>"; };
+		FE6D36D02F77B34200AC9410 /* KeyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -127,6 +133,8 @@
 				FE6D36C72F77B34200AC9410 /* BaseLayouts.swift */,
 				FE6D36C82F77B34200AC9410 /* KeyboardDataStructures.swift */,
 				FE6D36CD2F77B34200AC9410 /* Palette.swift */,
+				FE6D36D32F77B34200AC9410 /* SplitLayout.swift */,
+				FE6D36D02F77B34200AC9410 /* KeyView.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -245,6 +253,8 @@
 				FE6D36C92F77B34200AC9410 /* KeyboardDataStructures.swift in Sources */,
 				FE6D36CA2F77B34200AC9410 /* BaseLayouts.swift in Sources */,
 				FE6D36CE2F77B34200AC9410 /* Palette.swift in Sources */,
+				FE6D36D42F77B34200AC9410 /* SplitLayout.swift in Sources */,
+				FE6D36D12F77B34200AC9410 /* KeyView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -255,6 +265,8 @@
 				FE6D36CB2F77B34200AC9410 /* KeyboardDataStructures.swift in Sources */,
 				FE6D36CC2F77B34200AC9410 /* BaseLayouts.swift in Sources */,
 				FE6D36CF2F77B34200AC9410 /* Palette.swift in Sources */,
+				FE6D36D52F77B34200AC9410 /* SplitLayout.swift in Sources */,
+				FE6D36D22F77B34200AC9410 /* KeyView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

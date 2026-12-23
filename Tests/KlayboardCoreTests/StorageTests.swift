@@ -151,6 +151,7 @@ struct ConfigurationTests {
         config.opensNumberPadInNumberFields = false
         config.returnKeyFollowsField = false
         config.theme = .dark
+        config.showsSwipeHints = false
         config.save()
 
         let loaded = UserConfiguration.load()
@@ -159,6 +160,7 @@ struct ConfigurationTests {
         #expect(!loaded.opensNumberPadInNumberFields)
         #expect(!loaded.returnKeyFollowsField)
         #expect(loaded.theme == .dark)
+        #expect(!loaded.showsSwipeHints)
         defaults.removeObject(forKey: AppConstants.userConfigKey)
     }
 

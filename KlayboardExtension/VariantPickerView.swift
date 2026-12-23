@@ -45,7 +45,7 @@ final class VariantPickerView: UIView {
         // Must not receive touches: if another finger lands on the picker,
         // its touch would be owned by this view and lost when it is removed.
         isUserInteractionEnabled = false
-        backgroundColor = UIColor.systemBackground
+        backgroundColor = .panelFill
         layer.cornerRadius = 10
         layer.borderWidth = 1
         layer.borderColor = UIColor.separator.cgColor
@@ -91,8 +91,8 @@ final class VariantPickerView: UIView {
     private func styleCells() {
         for (i, cell) in cells.enumerated() {
             if i == selectedIndex {
-                cell.backgroundColor = UIColor.systemBlue
-                cell.textColor = .white
+                cell.backgroundColor = .bronze
+                cell.textColor = .onBronze
             } else {
                 cell.backgroundColor = .clear
                 cell.textColor = .label

@@ -11,23 +11,18 @@ enum OnboardingConstants {
     static let hasCompletedKey = "hasCompletedOnboarding"
     static let keyboardActivatedKey = "keyboardExtensionActivated"
 
-    // Klay brand colors — warm, grounded stone palette
+    // Klay brand colours: slate with a bronze accent (see Palette.swift).
     static let stoneBackground  = UIColor { tc in
         tc.userInterfaceStyle == .dark
-            ? UIColor(red: 0.10, green: 0.09, blue: 0.08, alpha: 1.0)
-            : UIColor(red: 0.96, green: 0.94, blue: 0.91, alpha: 1.0)
+            ? UIColor(red: 0.08, green: 0.09, blue: 0.11, alpha: 1.0)
+            : UIColor(red: 0.93, green: 0.94, blue: 0.96, alpha: 1.0)
     }
-    /// The app's accent (Assets: AccentColor), terracotta. Dark enough for
-    /// white button text at 4.5:1; lighter in dark mode.
-    static let warmAccent       = UIColor(named: "AccentColor") ?? UIColor(red: 0.62, green: 0.42, blue: 0.24, alpha: 1.0)
-    static let subtleText       = UIColor.secondaryLabel
-    /// The accent as text on the cream background: AccentColor is 4.0:1
-    /// there, so light mode uses a deeper shade (about 4.8:1).
-    static let accentText = UIColor { tc in
-        tc.userInterfaceStyle == .dark
-            ? warmAccent
-            : UIColor(red: 0.56, green: 0.37, blue: 0.21, alpha: 1.0)
-    }
+    /// The accent, the same bronze as the keyboard's. Text on it is
+    /// `UIColor.onBronze`: white, or dark in dark mode.
+    static let warmAccent       = UIColor.bronze
+    static let subtleText       = UIColor.hintText
+    /// The accent as text on the slate background (4.8:1 in light mode).
+    static let accentText       = UIColor.bronze
 }
 
 // ══════════════════════════════════════════════════════
@@ -40,7 +35,7 @@ func makePrimaryButton(title: String) -> UIButton {
     var config = UIButton.Configuration.filled()
     config.title = title
     config.baseBackgroundColor = OnboardingConstants.warmAccent
-    config.baseForegroundColor = .white
+    config.baseForegroundColor = .onBronze
     config.cornerStyle = .medium
 
     let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
@@ -58,7 +53,7 @@ func setOnboardingButton(_ button: UIButton, primary: Bool) {
     var config: UIButton.Configuration = primary ? .filled() : .plain()
     config.title = title
     config.baseBackgroundColor = OnboardingConstants.warmAccent
-    config.baseForegroundColor = primary ? .white : OnboardingConstants.accentText
+    config.baseForegroundColor = primary ? .onBronze : OnboardingConstants.accentText
     config.cornerStyle = .medium
     let font = UIFont.systemFont(ofSize: 17, weight: .semibold)
     config.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: font]))

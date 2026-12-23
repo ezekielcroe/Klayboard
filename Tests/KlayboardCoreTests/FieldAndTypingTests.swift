@@ -113,6 +113,7 @@ struct NumberPadLayoutTests {
         let ret = relabelled.rows.flatMap(\.keys).first { $0.id == "return" }
         #expect(ret?.label == "Send")
         #expect(ret?.action == .returnKey)
+        #expect(ret?.style == .action)
         #expect(relabelled.rows.flatMap(\.keys).count == standard.rows.flatMap(\.keys).count)
     }
 
@@ -121,6 +122,29 @@ struct NumberPadLayoutTests {
         let layout = BaseLayouts.relabellingReturn(BaseLayouts.layout(for: .standard, rowMode: .sixRows), to: "Send")
             .applying(overrides: [override])
         #expect(layout.rows.flatMap(\.keys).first { $0.id == "return" }?.label == "⏎")
+    }
+
+    /// Remapped to type a character, the key no longer performs the
+    /// field's action, so it loses the accent.
+    @Test func aRemappedReturnKeyIsNotAnActionKey() {
+        let override = UserOverride(targetKeyID: "return", newLabel: "!", newAction: .character("!"))
+        let layout = BaseLayouts.relabellingReturn(BaseLayouts.layout(for: .standard, rowMode: .sixRows), to: "Send")
+            .applying(overrides: [override])
+        #expect(layout.rows.flatMap(\.keys).first { $0.id == "return" }?.style == .modifier)
+    }
+
+    /// Operators are shaded apart from the digits but still take part in
+    /// touch targeting like any character key.
+    @Test func operatorsAreShadedAndDigitsAreNot() {
+        let styles = Dictionary(uniqueKeysWithValues: keys.map { ($0.id, $0.style) })
+        for id in ["plus", "minus", "star", "slash", "lparen", "rparen", "eq"] {
+            #expect(styles[id] == .operation)
+        }
+        for id in ["0", "1", "5", "9", "comma", "period"] {
+            #expect(styles[id] == .standard)
+        }
+        #expect(KeyStyle.operation.typesCharacters && KeyStyle.standard.typesCharacters)
+        #expect(!KeyStyle.action.typesCharacters && !KeyStyle.modifier.typesCharacters)
     }
 
     /// Tapping 123 opens the number pad on every letters layout; swiping

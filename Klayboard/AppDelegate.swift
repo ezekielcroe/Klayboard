@@ -40,7 +40,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
  
         if OnboardingViewController.isCompleted {
             window.rootViewController = UINavigationController(
-                rootViewController: SettingsViewController()
+                rootViewController: SettingsHomeViewController()
             )
         } else {
             window.rootViewController = OnboardingViewController()

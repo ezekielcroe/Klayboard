@@ -180,7 +180,7 @@ final class InstallPage: UIViewController {
         let badge = UILabel()
         badge.text = number
         badge.font = UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
-        badge.textColor = .white
+        badge.textColor = .onBronze
         badge.textAlignment = .center
         badge.backgroundColor = OnboardingConstants.warmAccent
         badge.layer.cornerRadius = 12
@@ -247,7 +247,7 @@ final class InstallPage: UIViewController {
             // users who granted Full Access. Users who declined land on the
             // hasVisitedSettings branch below — expected, not a bug.
             statusLabel.text = "✓ Klayboard is enabled and ready"
-            // systemGreen is ~2:1 on the cream background; this green is
+            // systemGreen is ~2:1 on the pale slate background; this green is
             // 4.5:1 or better in light mode.
             statusLabel.textColor = UIColor { $0.userInterfaceStyle == .dark
                 ? .systemGreen

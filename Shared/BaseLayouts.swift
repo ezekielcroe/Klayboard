@@ -340,8 +340,8 @@ enum BaseLayouts {
             numberRow.keys.first { $0.id == d }
                 ?? KeyDefinition(id: d, label: d, action: .character(d))
         }
-        func op(_ id: String, _ c: String, alt: String? = nil) -> KeyDefinition {
-            KeyDefinition(id: id, label: c, action: .character(c), altAction: alt.map { .character($0) })
+        func op(_ id: String, _ c: String, alt: String? = nil, style: KeyStyle = .operation) -> KeyDefinition {
+            KeyDefinition(id: id, label: c, action: .character(c), altAction: alt.map { .character($0) }, style: style)
         }
         return KeyboardLayout(
             id: .numpad,
@@ -355,7 +355,7 @@ enum BaseLayouts {
                           baseHeight: 44, tag: .alpha),
                 LayoutRow(keys: [op("star", "*", alt: "\u{00D7}"), digit("7"), digit("8"), digit("9"), op("rparen", ")", alt: "]")],
                           baseHeight: 44, tag: .alpha),
-                LayoutRow(keys: [op("slash", "/", alt: "\u{00F7}"), op("comma", ","), digit("0"), op("period", "."), op("eq", "=", alt: "%")],
+                LayoutRow(keys: [op("slash", "/", alt: "\u{00F7}"), op("comma", ",", style: .standard), digit("0"), op("period", ".", style: .standard), op("eq", "=", alt: "%")],
                           baseHeight: 44, tag: .alpha),
                 LayoutRow(keys: [
                     KeyDefinition(id: "abc",    label: "ABC",      action: .switchLayout(.standard), altAction: .switchLayout(.symbols), widthMultiplier: 1.3, style: .modifier),
@@ -419,7 +419,7 @@ enum BaseLayouts {
                 guard key.id == "return" else { return key }
                 return KeyDefinition(id: key.id, label: label, action: key.action,
                                      altAction: key.altAction, swipeUpAction: key.swipeUpAction,
-                                     widthMultiplier: key.widthMultiplier, style: key.style)
+                                     widthMultiplier: key.widthMultiplier, style: .action)
             }, baseHeight: row.baseHeight, tag: row.tag)
         })
     }
